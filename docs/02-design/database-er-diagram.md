@@ -1,0 +1,474 @@
+# ResolveAI — Database ER Diagram (First Draft)
+
+## Purpose and scope
+
+This is a first-draft logical data model for the ResolveAI procurement-resolution MVP. It guides later schema and API design; it is not a physical schema. The confirmed stack is MySQL with Java 21, Spring Boot, Spring Data JPA, and Hibernate in one Modular Monolith.
+
+The model covers structured procurement evidence, delivery-incident investigation, deterministic impact, invoice review, scoped human authorization, simulated coordination, resolution verification, and audit history. It does not define SQL, Java entities, migrations, multi-tenancy, real ERP integration, document extraction, or payment execution.
+
+Each module owns its tables and repositories. Cross-module reads and requested changes use the owning module's service interface. MySQL is one shared physical database; this does not permit direct cross-module table writes. Multi-tenancy is not assumed.
+
+## Entity descriptions grouped by module
+
+`PK` means primary key and `FK` means foreign key. Names and types are logical; exact MySQL types and generated-key strategy remain open.
+
+### Identity and Access
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `app_user` | `user_id` PK; `username` unique; `password_hash`; `display_name`; `active`; `created_at`; `updated_at` | Seeded local users. Never store plaintext passwords. Deactivate users rather than deleting them so historical user references remain valid. |
+| `role` | `role_id` PK; `role_code` unique; `description` | Human roles: Procurement Executive, Warehouse Manager, Authorized Finance User. AI is a system actor, not a user role. |
+| `user_role` | (`user_id` PK/FK -> `app_user`, `role_id` PK/FK -> `role`); `assigned_at`; `assigned_by_user_id` FK -> `app_user` (nullable for bootstrap) | Join entity supporting multiple explicitly assigned roles per user. |
+
+### Procurement
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `supplier` | `supplier_id` PK; `supplier_code` unique; `name`; `is_simulated`; `created_at` | Supplier referenced by purchase orders and invoice source records. |
+| `purchase_order` | `purchase_order_id` PK; `po_number` unique; `supplier_id` FK -> `supplier`; `created_by_user_id` FK -> `app_user`; `status`; `ordered_at`; `is_simulated`; `created_at` | Purchase order header. Also has candidate key (`purchase_order_id`, `supplier_id`) for consistency FKs. |
+| `purchase_order_line` | `po_line_id` PK; `purchase_order_id` FK -> `purchase_order`; `line_number`; `product_code`; `description`; `ordered_quantity`; `unit_of_measure` | Ordered products. Unique (`purchase_order_id`, `line_number`) and candidate key (`po_line_id`, `purchase_order_id`) support composite consistency FKs. |
+| `supplier_confirmation` | `confirmation_id` PK; `purchase_order_id` FK -> `purchase_order`; `supplier_reference`; `confirmed_quantity`; `promised_at` (nullable); `recorded_at`; `is_simulated`; `source_reference` | Records what a supplier stated or committed. It never counts as warehouse receipt evidence. |
+| `goods_receipt_note` | `grn_id` PK; `supplier_id` FK -> `supplier`; `purchase_order_id` FK -> `purchase_order`; `source_grn_number` (mandatory); `document_revision` (mandatory); `receipt_date`; `document_status`; `supersedes_grn_id` FK -> `goods_receipt_note` (nullable); `duplicate_of_grn_id` FK -> `goods_receipt_note` (nullable); `is_simulated`; `source_reference`; `recorded_at`; `recorded_by_user_id` FK -> `app_user` | Immutable GRN document header, one row per source document revision. Preserve the original supplier GRN number. A corrected document may reuse that number when the supplier does so; a new `document_revision` and `grn_id` distinguish it. Unique (`supplier_id`, `source_grn_number`, `document_revision`) preserves supplier-scoped identity and immutable history. Re-import of the same tuple is idempotently mapped to the existing row. A distinct duplicate may point to its canonical GRN and is never countable. |
+| `goods_receipt_line` | `grn_line_id` PK; (`grn_id`, `purchase_order_id`) composite FK -> `goods_receipt_note`; (`po_line_id`, `purchase_order_id`) composite FK -> `purchase_order_line`; `received_quantity`; `line_status`; `source_line_reference` (nullable) | One or more product/PO-line receipt entries per GRN document. Composite FKs ensure the line's PO line belongs to the same PO as its GRN header. Receipt quantity is stored at line level. Source lines remain immutable. |
+| `procurement_invoice` | `procurement_invoice_id` PK; `supplier_invoice_number`; `supplier_id` FK -> `supplier`; `purchase_order_id` FK -> `purchase_order`; `invoice_date`; `invoice_amount` (nullable); `currency_code` (nullable); `source_reference`; `is_simulated`; `recorded_at` | Supplier's source request for payment. This is separate from the Invoice Review aggregate and has no review status. Candidate key (`procurement_invoice_id`, `purchase_order_id`) supports invoice-line consistency. |
+| `procurement_invoice_line` | `procurement_invoice_line_id` PK; (`procurement_invoice_id`, `purchase_order_id`) composite FK -> `procurement_invoice`; (`po_line_id`, `purchase_order_id`) composite FK -> `purchase_order_line`; `invoiced_quantity`; `unit_price` (nullable); `line_amount` (nullable) | Invoice quantities by PO line. Composite FKs ensure the referenced PO line belongs to the same PO as the invoice header. |
+| `production_requirement` | `production_requirement_id` PK; `po_line_id` FK -> `purchase_order_line`; `required_quantity`; `required_by`; `recorded_at`; `source_reference`; `is_simulated` | Production demand for deterministic impact analysis. The MVP does not assume missing inventory or inbound-supply data. |
+
+GRN correction and conflict-resolution outcomes are recorded through immutable source records plus source-linked evidence status and audit events. Unresolved conflicts remain excluded from receipt aggregation; a Warehouse Manager's resolution decision and source references are retained in the audit timeline. No silent update or deletion of a GRN source record is permitted.
+
+### Incident Management
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `business_case` | `business_case_id` PK; `case_number` unique; `title`; `created_at`; `created_by_user_id` FK -> `app_user`; `status` | Groups related business issues without merging their lifecycles. One case can group multiple delivery incidents and invoice-review issues; the demo has one of each. |
+| `delivery_incident` | `delivery_incident_id` PK; `business_case_id` FK -> `business_case`; `purchase_order_id` FK -> `purchase_order`; `po_line_id` (nullable; composite FK with `purchase_order_id` -> `purchase_order_line`); `incident_type`; `status`; `priority`; `detected_at`; `resolved_at` (nullable); `resolution_summary` (nullable) | Delivery issue lifecycle. The direct PO FK always applies; the composite PO-line FK ensures an optional line belongs to that PO. It is closed only after sufficient current valid GRN evidence. |
+
+### Business Impact Analysis
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `impact_assessment` | `impact_assessment_id` PK; `delivery_incident_id` FK -> `delivery_incident`; `ordered_quantity`; `received_quantity`; `missing_quantity`; `production_required_quantity` (nullable); `potential_shortage_quantity` (nullable); `impact_status`; `assumption_text`; `calculated_at`; `calculated_by` | Stores deterministic inputs/results and assumptions. Missing required inventory or inbound-supply information yields unknown impact, not an assumed shortage. Preserve repeated assessments. |
+
+### AI Investigation
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `investigation` | `investigation_id` PK; `delivery_incident_id` FK -> `delivery_incident`; `requested_by_user_id` FK -> `app_user`; `status`; `provider_reference` (nullable); `model_reference` (nullable); `started_at`; `completed_at` (nullable); `result_summary` (nullable); `uncertainty_summary` (nullable) | Records an AI-assisted investigation. Output is advisory and cannot authorize or perform business state transitions. |
+| `investigation_finding` | `finding_id` PK; `investigation_id` FK -> `investigation`; `finding_text`; `finding_type`; `confidence` (nullable); `is_supported`; `created_at` | Finding or recommendation; must be traceable to evidence references. An investigation may have zero or more findings. |
+
+### Evidence Management
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `evidence_reference` | `evidence_reference_id` PK; `delivery_incident_id` FK -> `delivery_incident`; `source_type`; `source_record_id`; `evidence_role`; `observed_at`; `source_label`; `is_simulated`; `validity_state` | Source-linked evidence pointer/snapshot metadata. `source_record_id` is a typed logical reference because source tables belong to different modules. Evidence meaning and validity are explicit; supplier confirmations and dispatch claims never prove receipt. |
+| `finding_evidence_reference` | (`finding_id` PK/FK -> `investigation_finding`, `evidence_reference_id` PK/FK -> `evidence_reference`) | Join entity associating supported findings with source evidence. |
+
+### Approval Management
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `invoice_review` | `invoice_review_id` PK; `business_case_id` FK -> `business_case`; `procurement_invoice_id` FK -> `procurement_invoice` (unique in MVP); `review_status`; `created_at`; `updated_at`; `closed_at` (nullable) | Separate aggregate from the procurement invoice source and the delivery incident. Initial status is `PENDING_REVIEW`. Delivery resolution does not change this state. |
+| `approval_assignment` | `approval_assignment_id` PK; `invoice_review_id` FK -> `invoice_review`; `user_id` FK -> `app_user`; `permission_code`; `assigned_by_user_id` FK -> `app_user`; `assigned_at`; `valid_until` (nullable); `active` | Scoped eligibility for a specific Invoice Review. The acting user must also be active and hold the Authorized Finance User role. |
+| `invoice_review_decision` | `invoice_review_decision_id` PK; `invoice_review_id` FK -> `invoice_review`; `actor_user_id` FK -> `app_user`; `from_status`; `to_status`; `decision_note` (nullable); `decided_at` | Append-oriented history of human state transitions. Allowed transitions are `PENDING_REVIEW` -> `UNDER_REVIEW`, `UNDER_REVIEW` -> `APPROVED`, and `UNDER_REVIEW` -> `REJECTED`. No direct approval/rejection from pending. |
+
+### Coordination
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `coordination_item` | `coordination_item_id` PK; `delivery_incident_id` FK -> `delivery_incident`; `item_type`; `status`; `is_simulated`; `requested_by_user_id` FK -> `app_user` (nullable for system-created); `created_at`; `due_at` (nullable); `completed_at` (nullable); `summary`; `details` (nullable) | MVP internal follow-up, supplier clarification, or simulated supplier response. External actions are clearly simulated. |
+
+### Resolution Verification
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `resolution_verification` | `resolution_verification_id` PK; `delivery_incident_id` FK -> `delivery_incident`; `result`; `checked_at`; `checked_by_actor_type`; `evidence_summary`; `decision_summary` | Retains verification attempts and source basis. A pass applies to delivery only, never invoice review. |
+
+### Audit Management
+
+| Entity | Attributes | Purpose and constraints |
+|---|---|---|
+| `audit_event` | `audit_event_id` PK; `business_case_id` FK -> `business_case` (nullable for non-case event); `actor_type`; `actor_user_id` FK -> `app_user` (nullable for system actor); `action_type`; `entity_type`; `entity_id`; `occurred_at`; `outcome`; `correlation_id`; `source_reference` (nullable); `details` (nullable) | Append-oriented record of material actions, decisions, AI result references, GRN correction/conflict decisions, coordination, verification, and recovery. Audit Management never updates business-owned tables. Historical user references remain valid because users are deactivated, not deleted. |
+
+## Primary and foreign key definitions
+
+- Every entity has a surrogate PK as listed. `user_role` and `finding_evidence_reference` use composite PKs to prevent duplicate associations.
+- `purchase_order` has candidate key (`purchase_order_id`, `supplier_id`); `purchase_order_line` has candidate key (`po_line_id`, `purchase_order_id`); `goods_receipt_note` has candidate keys (`grn_id`, `purchase_order_id`) and (`grn_id`, `supplier_id`, `purchase_order_id`); `procurement_invoice` has candidate key (`procurement_invoice_id`, `purchase_order_id`). Each candidate key is declared in the entity description and supports the composite FKs listed below.
+- In the eventual MySQL schema, every referenced composite candidate key must have an explicit matching UNIQUE constraint or index. Its columns must be in the same order as the referencing FK; a logical candidate-key declaration alone is not sufficient for physical FK integrity.
+- `goods_receipt_note (purchase_order_id, supplier_id)` references the matching `purchase_order (purchase_order_id, supplier_id)`, ensuring a GRN supplier matches the PO supplier.
+- `goods_receipt_note (supersedes_grn_id, supplier_id, purchase_order_id)` references `goods_receipt_note (grn_id, supplier_id, purchase_order_id)`. Thus a correction must be for the same supplier and PO. A unique constraint on non-null `supersedes_grn_id` permits at most one direct successor per original.
+- `goods_receipt_note (duplicate_of_grn_id, supplier_id, purchase_order_id)` references the same document candidate key, keeping duplicate classification within the same supplier and PO. Duplicate rows remain immutable and are excluded from aggregation.
+- `goods_receipt_line (grn_id, purchase_order_id)` references `goods_receipt_note (grn_id, purchase_order_id)`. `goods_receipt_line (po_line_id, purchase_order_id)` references `purchase_order_line (po_line_id, purchase_order_id)`. Both constraints ensure the line and header identify the same PO.
+- `delivery_incident.purchase_order_id` directly references `purchase_order.purchase_order_id`. When `po_line_id` is non-null, the additional composite FK (`po_line_id`, `purchase_order_id`) references `purchase_order_line (po_line_id, purchase_order_id)`. For a PO-wide incident, the nullable line FK is absent while the direct PO FK remains valid.
+- `procurement_invoice (purchase_order_id, supplier_id)` references `purchase_order (purchase_order_id, supplier_id)`. `procurement_invoice_line (procurement_invoice_id, purchase_order_id)` references `procurement_invoice (procurement_invoice_id, purchase_order_id)`, and `(po_line_id, purchase_order_id)` references `purchase_order_line (po_line_id, purchase_order_id)`. Column order matches in each referencing and referenced key.
+- `source_record_id` in `evidence_reference` and `entity_id` in `audit_event` are typed logical references, not polymorphic database FKs. Their owning service validates them.
+- `finding_evidence_reference` has FKs to its finding and evidence rows. The MVP service must additionally verify that the evidence's `delivery_incident_id` matches the incident reached through the finding's investigation before saving the association. This cross-path equality is not modeled as a composite database constraint in this draft.
+- All historical user FKs use restrictive deletion behavior; deactivate users instead of deleting them.
+
+## Relationship explanations
+
+| Relationship | Cardinality | Meaning |
+|---|---|---|
+| `app_user` — `role` | Many-to-many through `user_role` | A user may have multiple assigned human roles. |
+| `supplier` — `purchase_order` | One-to-many | Each PO has one supplier. |
+| `purchase_order` — `purchase_order_line` | One-to-many | A PO contains ordered product lines. |
+| `purchase_order` — `supplier_confirmation` | One-to-many | Multiple claims/commitments may be recorded; none counts as receipt. |
+| `supplier` — `goods_receipt_note` | One-to-many | Source GRN numbers are unique within supplier scope. |
+| `purchase_order` — `goods_receipt_note` | One-to-many | A PO can have multiple GRN documents. |
+| `goods_receipt_note` — `goods_receipt_line` | One-to-many | A GRN document contains one or more product/PO-line receipt records. |
+| `purchase_order_line` — `goods_receipt_line` | One-to-many | Multiple GRNs can accumulate against one PO line, e.g. 700 + 300. Composite FKs enforce the same PO at both ends. |
+| `goods_receipt_note` — `goods_receipt_note` (supersession) | Each GRN may supersede zero or one previous GRN, and may be superseded by zero or one later GRN | The newer GRN's `supersedes_grn_id` points backward to the previous GRN. Each previous GRN can therefore have at most one direct successor. Chains are allowed but must be acyclic. |
+| `goods_receipt_note` — `goods_receipt_note` (duplicate reference) | One canonical GRN to zero or many duplicate documents; each duplicate points to one canonical GRN | Duplicate references are separate from supersession. Duplicate documents never count as receipt. |
+| `supplier` / `purchase_order` — `procurement_invoice` | One-to-many | Invoice source records remain Procurement-owned. |
+| `procurement_invoice` — `procurement_invoice_line` | One-to-many | Invoice lines retain requested quantities independently of review state. |
+| `purchase_order_line` — `procurement_invoice_line` | One-to-many | Each invoice line refers to a PO line from the same PO as its invoice. |
+| `purchase_order_line` — `production_requirement` | One-to-many | Requirements feed deterministic impact analysis. Missing inventory/inbound data means impact is unknown. |
+| `business_case` — `delivery_incident` | One-to-many | A case groups issues; incident lifecycle remains independent. |
+| `business_case` — `invoice_review` | One-to-many | A case may group multiple invoice reviews; delivery closure does not resolve them. |
+| `procurement_invoice` — `invoice_review` | One-to-zero/one in MVP | Review is a separate aggregate; one review issue per invoice in the MVP. |
+| `delivery_incident` — `impact_assessment` | One-to-many | Retains calculation history and assumptions. |
+| `delivery_incident` — `investigation` | One-to-many | An incident may have repeated investigations. |
+| `investigation` — `investigation_finding` | One-to-zero/many | An investigation can complete with no findings or return multiple advisory findings. |
+| `investigation_finding` — `evidence_reference` | Many-to-many through `finding_evidence_reference` | Findings cite source evidence; evidence can support multiple findings. |
+| `delivery_incident` — `evidence_reference` | One-to-many | Evidence pointers/snapshots are collected for an incident. |
+| `delivery_incident` — `coordination_item` | One-to-many | Internal and simulated follow-up items belong to an incident. |
+| `delivery_incident` — `resolution_verification` | One-to-many | Verification attempts are retained; pass resolves delivery only. |
+| `invoice_review` — `approval_assignment` | One-to-many | Assignments are scoped to a specific review. |
+| `invoice_review` — `invoice_review_decision` | One-to-many | Append-oriented history of permitted transitions. |
+| `business_case` — `audit_event` | One-to-many, nullable event case | Events can be queried on a case; event subject is also recorded as a typed logical reference. |
+
+## Mermaid ER diagram
+
+```mermaid
+erDiagram
+    APP_USER {
+        bigint user_id PK
+        string username UK
+        string password_hash
+        string display_name
+        boolean active
+        datetime created_at
+        datetime updated_at
+    }
+    ROLE {
+        bigint role_id PK
+        string role_code UK
+        string description
+    }
+    USER_ROLE {
+        bigint user_id PK, FK
+        bigint role_id PK, FK
+        datetime assigned_at
+        bigint assigned_by_user_id FK
+    }
+    SUPPLIER {
+        bigint supplier_id PK
+        string supplier_code UK
+        string name
+        boolean is_simulated
+        datetime created_at
+    }
+    PURCHASE_ORDER {
+        bigint purchase_order_id PK
+        string po_number UK
+        bigint supplier_id FK
+        bigint created_by_user_id FK
+        string status
+        date ordered_at
+        boolean is_simulated
+        datetime created_at
+    }
+    PURCHASE_ORDER_LINE {
+        bigint po_line_id PK
+        bigint purchase_order_id FK
+        int line_number
+        string product_code
+        string description
+        decimal ordered_quantity
+        string unit_of_measure
+    }
+    SUPPLIER_CONFIRMATION {
+        bigint confirmation_id PK
+        bigint purchase_order_id FK
+        string supplier_reference
+        decimal confirmed_quantity
+        datetime promised_at
+        datetime recorded_at
+        string source_reference
+        boolean is_simulated
+    }
+    GOODS_RECEIPT_NOTE {
+        bigint grn_id PK
+        bigint supplier_id FK
+        bigint purchase_order_id FK
+        string source_grn_number
+        int document_revision
+        date receipt_date
+        string document_status
+        bigint supersedes_grn_id FK
+        bigint duplicate_of_grn_id FK
+        boolean is_simulated
+        string source_reference
+        datetime recorded_at
+        bigint recorded_by_user_id FK
+    }
+    GOODS_RECEIPT_LINE {
+        bigint grn_line_id PK
+        bigint grn_id FK
+        bigint purchase_order_id FK
+        bigint po_line_id FK
+        decimal received_quantity
+        string line_status
+        string source_line_reference
+    }
+    PROCUREMENT_INVOICE {
+        bigint procurement_invoice_id PK
+        string supplier_invoice_number
+        bigint supplier_id FK
+        bigint purchase_order_id FK
+        date invoice_date
+        decimal invoice_amount
+        string currency_code
+        string source_reference
+        boolean is_simulated
+        datetime recorded_at
+    }
+    PROCUREMENT_INVOICE_LINE {
+        bigint procurement_invoice_line_id PK
+        bigint procurement_invoice_id FK
+        bigint purchase_order_id FK
+        bigint po_line_id FK
+        decimal invoiced_quantity
+        decimal unit_price
+        decimal line_amount
+    }
+    PRODUCTION_REQUIREMENT {
+        bigint production_requirement_id PK
+        bigint po_line_id FK
+        decimal required_quantity
+        datetime required_by
+        datetime recorded_at
+        string source_reference
+        boolean is_simulated
+    }
+    BUSINESS_CASE {
+        bigint business_case_id PK
+        string case_number UK
+        string title
+        string status
+        datetime created_at
+        bigint created_by_user_id FK
+    }
+    DELIVERY_INCIDENT {
+        bigint delivery_incident_id PK
+        bigint business_case_id FK
+        bigint purchase_order_id FK
+        bigint po_line_id FK
+        string incident_type
+        string status
+        string priority
+        datetime detected_at
+        datetime resolved_at
+        text resolution_summary
+    }
+    IMPACT_ASSESSMENT {
+        bigint impact_assessment_id PK
+        bigint delivery_incident_id FK
+        decimal ordered_quantity
+        decimal received_quantity
+        decimal missing_quantity
+        decimal production_required_quantity
+        decimal potential_shortage_quantity
+        string impact_status
+        text assumption_text
+        datetime calculated_at
+        string calculated_by
+    }
+    INVESTIGATION {
+        bigint investigation_id PK
+        bigint delivery_incident_id FK
+        bigint requested_by_user_id FK
+        string status
+        string provider_reference
+        string model_reference
+        datetime started_at
+        datetime completed_at
+        text result_summary
+        text uncertainty_summary
+    }
+    INVESTIGATION_FINDING {
+        bigint finding_id PK
+        bigint investigation_id FK
+        string finding_type
+        text finding_text
+        boolean is_supported
+        decimal confidence
+        datetime created_at
+    }
+    EVIDENCE_REFERENCE {
+        bigint evidence_reference_id PK
+        bigint delivery_incident_id FK
+        string source_type
+        string source_record_id
+        string evidence_role
+        datetime observed_at
+        string source_label
+        string validity_state
+        boolean is_simulated
+    }
+    FINDING_EVIDENCE_REFERENCE {
+        bigint finding_id PK, FK
+        bigint evidence_reference_id PK, FK
+    }
+    COORDINATION_ITEM {
+        bigint coordination_item_id PK
+        bigint delivery_incident_id FK
+        string item_type
+        string status
+        boolean is_simulated
+        bigint requested_by_user_id FK
+        datetime created_at
+        datetime due_at
+        datetime completed_at
+        string summary
+        text details
+    }
+    RESOLUTION_VERIFICATION {
+        bigint resolution_verification_id PK
+        bigint delivery_incident_id FK
+        string result
+        datetime checked_at
+        string checked_by_actor_type
+        text evidence_summary
+        text decision_summary
+    }
+    INVOICE_REVIEW {
+        bigint invoice_review_id PK
+        bigint business_case_id FK
+        bigint procurement_invoice_id FK, UK
+        string review_status
+        datetime created_at
+        datetime updated_at
+        datetime closed_at
+    }
+    APPROVAL_ASSIGNMENT {
+        bigint approval_assignment_id PK
+        bigint invoice_review_id FK
+        bigint user_id FK
+        string permission_code
+        bigint assigned_by_user_id FK
+        datetime assigned_at
+        datetime valid_until
+        boolean active
+    }
+    INVOICE_REVIEW_DECISION {
+        bigint invoice_review_decision_id PK
+        bigint invoice_review_id FK
+        bigint actor_user_id FK
+        string from_status
+        string to_status
+        text decision_note
+        datetime decided_at
+    }
+    AUDIT_EVENT {
+        bigint audit_event_id PK
+        bigint business_case_id FK
+        bigint actor_user_id FK
+        string actor_type
+        string action_type
+        string entity_type
+        string entity_id
+        datetime occurred_at
+        string outcome
+        string correlation_id
+        string source_reference
+        text details
+    }
+
+    APP_USER ||--o{ USER_ROLE : assigned
+    ROLE ||--o{ USER_ROLE : includes
+    APP_USER o|--o{ USER_ROLE : assigns
+    APP_USER ||--o{ PURCHASE_ORDER : creates
+    SUPPLIER ||--o{ PURCHASE_ORDER : supplies
+    PURCHASE_ORDER ||--|{ PURCHASE_ORDER_LINE : contains
+    PURCHASE_ORDER ||--o{ SUPPLIER_CONFIRMATION : receives
+    SUPPLIER ||--o{ GOODS_RECEIPT_NOTE : identified_by
+    PURCHASE_ORDER ||--o{ GOODS_RECEIPT_NOTE : receipt_for
+    GOODS_RECEIPT_NOTE ||--|{ GOODS_RECEIPT_LINE : contains
+    PURCHASE_ORDER_LINE ||--o{ GOODS_RECEIPT_LINE : received_against
+    GOODS_RECEIPT_NOTE o|--o| GOODS_RECEIPT_NOTE : newer_supersedes_previous
+    GOODS_RECEIPT_NOTE ||--o{ GOODS_RECEIPT_NOTE : canonical_for_duplicates
+    APP_USER ||--o{ GOODS_RECEIPT_NOTE : records
+    SUPPLIER ||--o{ PROCUREMENT_INVOICE : issues
+    PURCHASE_ORDER ||--o{ PROCUREMENT_INVOICE : referenced_by
+    PROCUREMENT_INVOICE ||--|{ PROCUREMENT_INVOICE_LINE : contains
+    PURCHASE_ORDER_LINE ||--o{ PROCUREMENT_INVOICE_LINE : billed_against
+    PURCHASE_ORDER_LINE ||--o{ PRODUCTION_REQUIREMENT : required_for
+    APP_USER ||--o{ BUSINESS_CASE : creates
+    APP_USER ||--o{ INVESTIGATION : requests
+    APP_USER o|--o{ COORDINATION_ITEM : requests
+    BUSINESS_CASE ||--o{ DELIVERY_INCIDENT : groups
+    BUSINESS_CASE ||--o{ INVOICE_REVIEW : groups
+    PURCHASE_ORDER ||--o{ DELIVERY_INCIDENT : concerns
+    PURCHASE_ORDER_LINE o|--o{ DELIVERY_INCIDENT : concerns
+    DELIVERY_INCIDENT ||--o{ IMPACT_ASSESSMENT : assesses
+    DELIVERY_INCIDENT ||--o{ INVESTIGATION : investigates
+    INVESTIGATION ||--o{ INVESTIGATION_FINDING : produces
+    DELIVERY_INCIDENT ||--o{ EVIDENCE_REFERENCE : gathers
+    INVESTIGATION_FINDING ||--o{ FINDING_EVIDENCE_REFERENCE : cites
+    EVIDENCE_REFERENCE ||--o{ FINDING_EVIDENCE_REFERENCE : supports
+    DELIVERY_INCIDENT ||--o{ COORDINATION_ITEM : coordinates
+    DELIVERY_INCIDENT ||--o{ RESOLUTION_VERIFICATION : verifies
+    PROCUREMENT_INVOICE ||--o| INVOICE_REVIEW : reviewed_by
+    INVOICE_REVIEW ||--o{ APPROVAL_ASSIGNMENT : assigns
+    APP_USER ||--o{ APPROVAL_ASSIGNMENT : eligible_user
+    APP_USER ||--o{ APPROVAL_ASSIGNMENT : assigns
+    INVOICE_REVIEW ||--o{ INVOICE_REVIEW_DECISION : records
+    APP_USER ||--o{ INVOICE_REVIEW_DECISION : decides
+    BUSINESS_CASE o|--o{ AUDIT_EVENT : timelines
+    APP_USER o|--o{ AUDIT_EVENT : performs
+```
+
+Composite FKs described above are not fully expressed by Mermaid ER syntax. They are required logical constraints. `evidence_reference.source_record_id` and `audit_event.entity_id` are typed references rather than database FKs.
+
+## Important database constraints
+
+### Procurement and GRN integrity
+
+- One `goods_receipt_note` row represents one GRN document; each document has one or more `goods_receipt_line` rows. A GRN document may contain multiple PO-line products.
+- GRN document identity is (`supplier_id`, `source_grn_number`, `document_revision`). `source_grn_number` and `document_revision` are mandatory. Enforce NOT NULL and unique (`supplier_id`, `source_grn_number`, `document_revision`); NULL cannot bypass supplier-scoped identity. Re-import of the same tuple resolves idempotently to the existing GRN document and does not insert another countable receipt. An ambiguous re-import must not automatically receive a new revision; send unclear cases for manual review.
+- A GRN line's `po_line_id` must belong to the same PO identified by its GRN header. Enforce this with composite candidate keys and composite FKs. Apply the same pair-consistency rule to invoice lines and delivery incidents.
+- A correction is a new immutable GRN header. Its `supersedes_grn_id` points to zero or one previous header; any header may be superseded by zero or one later header. It must have the same supplier and PO as the previous header. `supersedes_grn_id` is unique when non-null, so one original has at most one direct successor. A correction chain may have multiple revisions but must remain acyclic.
+- Preserve the supplier's original GRN source number. A corrected document may reuse that number; store it as a new immutable row with a distinct `document_revision` and `grn_id`. Supplier-scoped identity and uniqueness are on (`supplier_id`, `source_grn_number`, `document_revision`), not the source number alone. Re-importing the same tuple maps to the existing row; a later correction is a separate revision. Never auto-increment the revision for an ambiguous re-import; require manual review to distinguish correction from duplicate delivery of the same source document.
+- A distinct duplicate source row may point to its canonical document using `duplicate_of_grn_id`, constrained to the same supplier and PO. Re-importing the same supplier/source-number/revision tuple is idempotently mapped to the existing record and must not create another countable row.
+- A GRN cannot be classified as both duplicate and correction: `supersedes_grn_id` and `duplicate_of_grn_id` must not both be non-null.
+- A correction must be recorded after the superseded source row. Enforce chronology and reject supersession cycles in Procurement before insert; source fields remain immutable.
+- Reject supersession cycles. Because MySQL FK/unique constraints alone cannot generally enforce arbitrary acyclic chains, validate the proposed parent chain in Procurement's transaction before insert; retain the unique successor constraint as the database guard against branching.
+- GRN document states are interpreted as follows: accepted and current documents are eligible; duplicate, superseded, cancelled, reversed, rejected, and unresolved-conflict documents are ineligible and contribute zero. Only valid receipt lines under eligible documents contribute quantity. A correction makes the superseded document ineligible; the correction itself must be accepted, current, and line-valid to count.
+- Conflicting GRNs remain excluded until a Warehouse Manager records a manual resolution. The source record remains unchanged; record the decision and source references in the append-oriented audit history.
+- GRN source headers and lines are immutable after insertion. Corrections add records; they do not overwrite or delete source records.
+- Supplier confirmations and dispatch evidence never count as warehouse receipt.
+
+### Business Case and lifecycle integrity
+
+- `delivery_incident.business_case_id` and `invoice_review.business_case_id` are separate FKs. Closing a delivery incident must not update Invoice Review state.
+- Invoice Review state is limited to `PENDING_REVIEW`, `UNDER_REVIEW`, `APPROVED`, `REJECTED`; only `PENDING_REVIEW` -> `UNDER_REVIEW`, `UNDER_REVIEW` -> `APPROVED`, and `UNDER_REVIEW` -> `REJECTED` are allowed. Direct approval/rejection from pending is forbidden.
+- Each transition requires an active user holding Authorized Finance User role and an active, unexpired `approval_assignment` for that exact `invoice_review_id`. The assignment alone is not a role. AI/system actors cannot create decisions or change status.
+- A successful delivery verification requires enough current, valid GRN-line quantity for the relevant PO line. It resolves delivery only, never Invoice Review.
+
+### Impact, AI, authorization, and audit integrity
+
+- Impact calculations are deterministic and retain inputs/assumptions. Missing required inventory or inbound-supply information yields unknown impact. The demo's 200-unit shortage is conditional on zero other usable inventory and no other inbound supply.
+- Investigation findings are advisory and cite evidence references. AI cannot authorize actions or change business state.
+- User roles are explicitly assigned; users may hold more than one. Historical actor FKs remain valid through deactivation rather than deletion.
+- `audit_event` and `invoice_review_decision` are append-oriented. Critical business changes and mandatory audit records commit in one MySQL transaction started and controlled by the module owning the state transition. Audit Management joins through its service interface and never changes business-owned tables; audit failure rolls back the transition.
+- Do not store plaintext passwords, JWTs, API keys, or unnecessary raw document contents.
+
+## Open design questions
+
+1. What MySQL version, exact key types, generated-key strategy, collation, timestamp/time-zone conventions, migration tooling, and transaction isolation should be selected?
+2. Should a Business Case issue belong to exactly one Business Case (as modeled), or may an issue be linked to multiple cases later?
+3. Should `source_type` plus `source_record_id` remain service-validated logical references, or is stronger source-reference integrity required for the MVP?
+4. What retention and access rules apply to audit events and immutable procurement source records?
+5. Are production requirements versioned snapshots, or should each new source update replace the current requirement while preserving audit history?
+6. How will `document_revision` be assigned when a supplier reuses a GRN number without providing an explicit revision indicator? The identity and idempotency rule must still distinguish a true correction from a repeated import.
+
