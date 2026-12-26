@@ -87,6 +87,30 @@ Each module owns its domain behavior and persistence. Cross-module operations us
 
 ### Identity and Access
 
+Phase 1 provides read-only account lookup through `IdentityService`. Its immutable `UserInfo` snapshot includes identity, display name, active status and effective role codes. General lookups preserve inactive users for historical references and return no roles for them. Active lookup reports the same error for missing and inactive users. A successful lookup does not verify credentials or authorize any action.
+
+New service transactions use MySQL repeatable reads for a consistent account and role snapshot. Calls inside an existing transaction inherit its isolation. Active accounts use one role-code projection regardless of assignment count. Callers must recheck eligibility for sensitive operations.
+
+#### Phase 2 password security
+
+`PasswordService.encode` uses Spring Security's `DelegatingPasswordEncoder` with BCrypt as its only registered algorithm. Each encoding uses a fresh salt. The 68-character `{bcrypt}` value fits V1's `password_hash VARCHAR(255)`. Only persistence code should receive this value. Keep raw and encoded passwords out of logs, exceptions, audit details and responses.
+
+New passwords require 15 Unicode code points. Both operations reject blank input, malformed Unicode and values exceeding 72 UTF-8 bytes. Neither operation trims or normalizes input. Invalid creation input raises `IllegalArgumentException`. Verification returns false for invalid input and accepts shorter existing passwords.
+
+Cost 12 increases the CPU work per guess. Each increment approximately doubles the work. Benchmark latency and concurrent throughput on deployment hardware before enabling login. Verification accepts only prefixed BCrypt revisions 2a, 2b and 2y with costs 04 through 14. The upper bound limits work requested by stored data. Review this bound and the format checks before changing algorithms or importing hashes. Future upgrades should re-encode after successful verification when the raw password is available.
+
+See [Spring Security password storage](https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html) and the [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+
+#### Phase 3 business role catalog
+
+After V1 creates the identity tables, Flyway applies `V2__seed_business_roles.sql` once per schema. A single insert creates `PROCUREMENT_EXECUTIVE`, `WAREHOUSE_MANAGER` and `AUTHORIZED_FINANCE_USER`. MySQL generates the IDs. Reference roles by code because IDs can differ between databases. V2 creates no accounts or assignments. Finance actions still require a scoped review assignment.
+
+Before the first V2 run, verify that V1 succeeded, the migration account can insert roles and the role table is empty. If rows already exist, stop and investigate their provenance and assignment references. V1's unique key rejects conflicting inserts. V2 neither overwrites nor skips existing rows. After success Flyway skips the applied version. Later catalog changes require a new migration.
+
+Verify on `resolveai_test_db` first with `./mvnw -Dtest=RoleRepositoryIntegrationTest#v2SeedsPermanentBusinessRoles test` from `backend/resolveai-api`. The guarded context runs Flyway before the test transaction. Catalog rows persist across test rollbacks. IAM fixtures read the seeded roles and fail if an entry is missing.
+
+Planned security responsibilities include the following.
+
 - Authenticate local seeded application users stored in MySQL and validate JWTs using the configured signing/verification arrangement.
 - Resolve the authenticated principal and explicitly assigned, potentially multiple human roles and scoped permissions for each request. AI is a system actor, not a human user role.
 - Apply authorization policies at API entry points and enforce sensitive-action permissions in application services as well.
@@ -229,7 +253,7 @@ Audit business-relevant outcomes, including GRN corrections and conflict decisio
 - Test module service interfaces with collaborators mocked, including explicit denial and failure paths.
 - Add Spring/API-level tests for request validation, JWT/role enforcement, response/error formats, and representative workflow boundaries.
 - Run database-backed IAM tests against the dedicated local MySQL schema `resolveai_test_db` on `127.0.0.1:3306`. Use `@ActiveProfiles("test")` and `@ContextConfiguration(initializers = TestDatabaseGuard.class)` on each database-backed test. Keep both test accounts denied access to `resolveai_db`.
-- Set `TEST_DB_USERNAME=resolveai_test_app` and `TEST_FLYWAY_USERNAME=resolveai_test_migrator`. Supply `TEST_DB_PASSWORD` and `TEST_FLYWAY_PASSWORD` securely through the environment. From `backend/resolveai-api`, run `./mvnw -Dtest=ResolveAiApplicationTests test` to migrate and validate the test schema. Run `./mvnw -Dtest=AppUserTest,UserRoleIdTest,TestDatabaseGuardTest test` for credential-free checks.
+- Set `TEST_DB_USERNAME=resolveai_test_app` and `TEST_FLYWAY_USERNAME=resolveai_test_migrator`. Supply `TEST_DB_PASSWORD` and `TEST_FLYWAY_PASSWORD` securely through the environment. From `backend/resolveai-api`, run `./mvnw -Dtest=ResolveAiApplicationTests test` to migrate and validate the test schema. Run `./mvnw -Dtest=IdentityServiceIntegrationTest test` for transactional service tests. Run `./mvnw -Dtest=AppUserTest,UserRoleIdTest,TestDatabaseGuardTest,IdentityServiceTest,PasswordServiceTest test` for credential-free checks.
 - Test OpenAI integration behind a replaceable client boundary with deterministic mocked responses, malformed output, and timeout/rate-limit cases. Tests must not require live model calls.
 - Cover the mandatory 1,000 ordered / 700 received discrepancy, conditional 200 shortage vs unknown impact, additional 300 valid receipt, and invoice remaining `PENDING_REVIEW` while delivery resolves.
 

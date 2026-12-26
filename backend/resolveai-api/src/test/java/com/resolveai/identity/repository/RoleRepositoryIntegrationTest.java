@@ -1,6 +1,8 @@
 package com.resolveai.identity.repository;
 
 import com.resolveai.identity.entity.Role;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationState;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -11,6 +13,22 @@ class RoleRepositoryIntegrationTest extends IamRepositoryTestSupport {
 
     @Autowired
     RoleRepository roles;
+
+    @Test
+    void v2SeedsPermanentBusinessRoles(@Autowired Flyway flyway) {
+        assertThat(flyway.info().applied()).anySatisfy(migration -> {
+            assertThat(migration.getScript()).isEqualTo("V2__seed_business_roles.sql");
+            assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS);
+        });
+
+        var catalog = roles.findAll();
+        assertThat(catalog).extracting(Role::getRoleCode)
+                .containsExactlyInAnyOrder(PROCUREMENT_EXECUTIVE, WAREHOUSE_MANAGER, AUTHORIZED_FINANCE_USER);
+        assertThat(catalog).allSatisfy(role -> {
+            assertThat(role.getRoleId()).isPositive();
+            assertThat(role.getDescription()).isNotBlank().isNotEqualTo(role.getRoleCode().name());
+        });
+    }
 
     @Test
     void findsRoleByIdAndCode() {

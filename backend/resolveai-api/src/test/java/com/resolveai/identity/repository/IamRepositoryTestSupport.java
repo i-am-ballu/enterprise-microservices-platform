@@ -19,32 +19,26 @@ import java.util.UUID;
 @ActiveProfiles("test")
 @ContextConfiguration(initializers = TestDatabaseGuard.class)
 @Transactional
-abstract class IamRepositoryTestSupport {
+public abstract class IamRepositoryTestSupport {
 
     @PersistenceContext
-    EntityManager em;
+    protected EntityManager em;
 
     @Autowired
     JdbcTemplate jdbc;
 
-    AppUser newUser(boolean active) {
+    protected AppUser newUser(boolean active) {
         String token = UUID.randomUUID().toString();
         return new AppUser("iam-it-" + token, UUID.randomUUID().toString(), "IAM fixture", active);
     }
 
-    // Reuse approved catalog entries when present. Only missing rows belong to this transaction.
-    Role role(RoleCode code) {
-        var existing = em.createQuery("select r from Role r where r.roleCode = :code", Role.class)
-                .setParameter("code", code).getSingleResultOrNull();
-        if (existing != null) {
-            return existing;
-        }
-        var role = new Role(code, code.name());
-        em.persist(role);
-        return role;
+    // V2 owns the catalog. Missing entries must fail the test.
+    protected Role role(RoleCode code) {
+        return em.createQuery("select r from Role r where r.roleCode = :code", Role.class)
+                .setParameter("code", code).getSingleResult();
     }
 
-    void flushAndClear() {
+    protected void flushAndClear() {
         em.flush();
         em.clear();
     }
