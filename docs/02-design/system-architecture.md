@@ -228,7 +228,8 @@ Audit business-relevant outcomes, including GRN corrections and conflict decisio
 - Unit-test deterministic quantity, GRN validation/aggregation/correction/conflict rules, impact assumptions, authorization, approval transitions, and verification conditions.
 - Test module service interfaces with collaborators mocked, including explicit denial and failure paths.
 - Add Spring/API-level tests for request validation, JWT/role enforcement, response/error formats, and representative workflow boundaries.
-- Test persistence behavior against MySQL-compatible behavior for critical repository and transaction cases; the exact test database approach remains an implementation choice.
+- Run database-backed IAM tests against the dedicated local MySQL schema `resolveai_test_db` on `127.0.0.1:3306`. Use `@ActiveProfiles("test")` and `@ContextConfiguration(initializers = TestDatabaseGuard.class)` on each database-backed test. Keep both test accounts denied access to `resolveai_db`.
+- Set `TEST_DB_USERNAME=resolveai_test_app` and `TEST_FLYWAY_USERNAME=resolveai_test_migrator`. Supply `TEST_DB_PASSWORD` and `TEST_FLYWAY_PASSWORD` securely through the environment. From `backend/resolveai-api`, run `./mvnw -Dtest=ResolveAiApplicationTests test` to migrate and validate the test schema. Run `./mvnw -Dtest=AppUserTest,UserRoleIdTest,TestDatabaseGuardTest test` for credential-free checks.
 - Test OpenAI integration behind a replaceable client boundary with deterministic mocked responses, malformed output, and timeout/rate-limit cases. Tests must not require live model calls.
 - Cover the mandatory 1,000 ordered / 700 received discrepancy, conditional 200 shortage vs unknown impact, additional 300 valid receipt, and invoice remaining `PENDING_REVIEW` while delivery resolves.
 
