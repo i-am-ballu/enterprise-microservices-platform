@@ -26,7 +26,7 @@ These decisions are proposed for the architecture based on the Phase 2 instructi
 
 - **Assumption:** the initial MVP can use one MySQL database and one application deployment, with a single-organization demo context. Tenant isolation and SaaS tenancy are outside this design until decided.
 - **Assumption:** the Angular app is served as static assets, either by a small web server or a hosting service, and calls the Spring Boot API over HTTPS. Exact hosting is open.
-- **Assumption:** seeded local application users are sufficient for the MVP. Password policy, token lifetime/refresh and signing-key management remain open; external identity providers and federation are future considerations.
+- **Assumption:** seeded local application users are sufficient for the MVP. Refresh and long-term signing-key rotation remain open. External identity providers and federation are future considerations.
 - **Open:** exact API versioning, pagination, upload limits, retention policy, backup/recovery objectives, production monitoring, and deployment platform need decisions before a production deployment.
 - **Open:** whether any non-demo integrations or document upload/extraction will be included. Phase 1 prioritizes structured demo records; real ERP integrations and document extraction are not assumed here.
 
@@ -95,7 +95,11 @@ New service transactions use MySQL repeatable reads for a consistent account and
 
 `PasswordService.encode` uses Spring Security's `DelegatingPasswordEncoder` with BCrypt as its only registered algorithm. Each encoding uses a fresh salt. The 68-character `{bcrypt}` value fits V1's `password_hash VARCHAR(255)`. Only persistence code should receive this value. Keep raw and encoded passwords out of logs, exceptions, audit details and responses.
 
-New passwords require 15 Unicode code points. Both operations reject blank input, malformed Unicode and values exceeding 72 UTF-8 bytes. Neither operation trims or normalizes input. Invalid creation input raises `IllegalArgumentException`. Verification returns false for invalid input and accepts shorter existing passwords.
+Demo, test and production share the main `application.properties` settings `resolveai.security.password.min-length=8` and `resolveai.security.password.max-length=20`. New passwords and future password changes must use `PasswordService.encode`, which validates this inclusive range in Unicode code points. Startup rejects nonpositive minimums, minimums above 72 and maximums below the minimum.
+
+The 8–20 range is a deliberate ResolveAI product decision. [NIST SP 800-63B-4, section 3.1.1.2](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver) requires a minimum of 15 characters for single-factor passwords, permits a minimum of eight for passwords used only within multi-factor authentication, and recommends supporting at least 64 characters. The ResolveAI minimum falls short of the single-factor requirement and the maximum limits longer passphrases.
+
+Both creation and verification reject blank input, malformed Unicode and values exceeding 72 UTF-8 bytes. For example, 18 four-byte code points fit, while 19 exceed the byte limit. Inputs are never trimmed, normalized or truncated. Invalid creation input raises `IllegalArgumentException`. Verification returns false for invalid input and ignores the creation length range so older passwords remain verifiable.
 
 Cost 12 increases the CPU work per guess. Each increment approximately doubles the work. Benchmark latency and concurrent throughput on deployment hardware before enabling login. Verification accepts only prefixed BCrypt revisions 2a, 2b and 2y with costs 04 through 14. The upper bound limits work requested by stored data. Review this bound and the format checks before changing algorithms or importing hashes. Future upgrades should re-encode after successful verification when the raw password is available.
 
@@ -109,7 +113,15 @@ Before the first V2 run, verify that V1 succeeded, the migration account can ins
 
 Verify on `resolveai_test_db` first with `./mvnw -Dtest=RoleRepositoryIntegrationTest#v2SeedsPermanentBusinessRoles test` from `backend/resolveai-api`. The guarded context runs Flyway before the test transaction. Catalog rows persist across test rollbacks. IAM fixtures read the seeded roles and fail if an entry is missing.
 
-Planned security responsibilities include the following.
+#### Phase 4 demo account bootstrap
+
+The [local provisioning command](demo-provisioning.md) requires explicit profile and flag activation in a non-web process. It verifies the development database and MySQL account before creating missing demo users and their bootstrap assignments in one transaction. Flyway owns the permanent role catalog. Normal startup creates no demo accounts.
+
+#### Phase 5 authentication
+
+[Login and access tokens](iam-authentication.md) use Spring Security Resource Server with HS256, a 30-minute default lifetime and current IAM account checks per request. Only login and basic health are public. The current-user endpoint requires bearer authentication. The non-web provisioning profile requires no signing key.
+
+Security responsibilities across the planned modules include the following.
 
 - Authenticate local seeded application users stored in MySQL and validate JWTs using the configured signing/verification arrangement.
 - Resolve the authenticated principal and explicitly assigned, potentially multiple human roles and scoped permissions for each request. AI is a system actor, not a human user role.
@@ -253,7 +265,7 @@ Audit business-relevant outcomes, including GRN corrections and conflict decisio
 - Test module service interfaces with collaborators mocked, including explicit denial and failure paths.
 - Add Spring/API-level tests for request validation, JWT/role enforcement, response/error formats, and representative workflow boundaries.
 - Run database-backed IAM tests against the dedicated local MySQL schema `resolveai_test_db` on `127.0.0.1:3306`. Use `@ActiveProfiles("test")` and `@ContextConfiguration(initializers = TestDatabaseGuard.class)` on each database-backed test. Keep both test accounts denied access to `resolveai_db`.
-- Set `TEST_DB_USERNAME=resolveai_test_app` and `TEST_FLYWAY_USERNAME=resolveai_test_migrator`. Supply `TEST_DB_PASSWORD` and `TEST_FLYWAY_PASSWORD` securely through the environment. From `backend/resolveai-api`, run `./mvnw -Dtest=ResolveAiApplicationTests test` to migrate and validate the test schema. Run `./mvnw -Dtest=IdentityServiceIntegrationTest test` for transactional service tests. Run `./mvnw -Dtest=AppUserTest,UserRoleIdTest,TestDatabaseGuardTest,IdentityServiceTest,PasswordServiceTest test` for credential-free checks.
+- Set `TEST_DB_USERNAME=resolveai_test_app` and `TEST_FLYWAY_USERNAME=resolveai_test_migrator`. Supply `TEST_DB_PASSWORD` and `TEST_FLYWAY_PASSWORD` securely through the environment. From `backend/resolveai-api`, run `./mvnw -Dtest=ResolveAiApplicationTests test` to migrate and validate the test schema. Run `./mvnw -Dtest=IdentityServiceIntegrationTest test` for transactional service tests. Run `./mvnw -Dtest=AppUserTest,UserRoleIdTest,TestDatabaseGuardTest,IdentityServiceTest,PasswordServiceTest,DemoProvisioningRunnerTest,DemoUserProvisioningServiceTest,ProvisioningFailureTest,PasswordPolicyConfigurationTest,CredentialServiceTest,AuthApiTest,JwtSecurityTest,LoginLimiterTest test` for credential-free checks.
 - Test OpenAI integration behind a replaceable client boundary with deterministic mocked responses, malformed output, and timeout/rate-limit cases. Tests must not require live model calls.
 - Cover the mandatory 1,000 ordered / 700 received discrepancy, conditional 200 shortage vs unknown impact, additional 300 valid receipt, and invoice remaining `PENDING_REVIEW` while delivery resolves.
 
@@ -276,7 +288,7 @@ The MVP does not require Kafka, Kubernetes, independently deployed services, a s
 ## Unresolved architecture questions
 
 1. Which deployment host and Angular static-asset hosting arrangement fit the competition demo?
-2. What local-user password policy, JWT expiry/refresh, and signing-key rotation policy will be used? External identity providers and federation are future considerations.
+2. What future refresh and signing-key rotation policies will be used? External identity providers and federation are future considerations.
 3. Is a single-organization demo context sufficient, or must data isolation support multiple organizations from the first release?
 4. Which API endpoint contracts and versioning policy should be finalized first?
 5. What data retention, audit retention, backup, and recovery expectations apply?

@@ -1,6 +1,7 @@
 package com.resolveai.identity.repository;
 
 import com.resolveai.TestDatabaseGuard;
+import com.resolveai.TestJwtKey;
 import com.resolveai.identity.entity.AppUser;
 import com.resolveai.identity.entity.Role;
 import com.resolveai.identity.entity.RoleCode;
@@ -17,7 +18,7 @@ import java.util.UUID;
 
 @SpringBootTest
 @ActiveProfiles("test")
-@ContextConfiguration(initializers = TestDatabaseGuard.class)
+@ContextConfiguration(initializers = {TestDatabaseGuard.class, TestJwtKey.class})
 @Transactional
 public abstract class IamRepositoryTestSupport {
 

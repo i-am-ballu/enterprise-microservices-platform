@@ -52,7 +52,7 @@ class DefaultIdentityService implements IdentityService {
         return users.findById(userId).orElseThrow(UserNotFoundException::new);
     }
 
-    private static void validateUsername(String username) {
+    static void validateUsername(String username) {
         if (username == null || username.isBlank() || !username.equals(username.strip())
                 || username.codePointCount(0, username.length()) > 100
                 || username.codePoints().anyMatch(Character::isISOControl)) {

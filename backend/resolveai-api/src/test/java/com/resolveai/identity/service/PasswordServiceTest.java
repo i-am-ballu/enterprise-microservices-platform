@@ -13,8 +13,8 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PasswordServiceTest {
-    private final PasswordService service = new PasswordService();
-    private final String sample = UUID.randomUUID().toString();
+    private final PasswordService service = new PasswordService(8, 20);
+    private final String sample = UUID.randomUUID().toString().substring(0, 16);
 
     @Test
     void producesPrefixedCost12HashThatFitsMappedColumn() throws NoSuchFieldException {
@@ -45,25 +45,35 @@ class PasswordServiceTest {
         assertFalse(service.matches(sample, hash));
     }
 
-    @Test
-    void verifiesOlderShortPasswordWithoutAllowingItsCreation() {
-        String shortInput = sample.substring(0, 10);
-        String stored = "{bcrypt}" + new BCryptPasswordEncoder(4).encode(shortInput);
-        assertTrue(service.matches(shortInput, stored));
-        var error = assertThrows(IllegalArgumentException.class, () -> service.encode(shortInput));
-        assertFalse(error.getMessage().contains(shortInput));
+    @ParameterizedTest
+    @ValueSource(ints = {7, 21})
+    void verifiesOlderPasswordsOutsideCreationRange(int length) {
+        String input = UUID.randomUUID().toString().substring(0, length);
+        String stored = "{bcrypt}" + new BCryptPasswordEncoder(4).encode(input);
+        assertTrue(service.matches(input, stored));
+        var error = assertThrows(IllegalArgumentException.class, () -> service.encode(input));
+        assertFalse(error.getMessage().contains(input));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {8, 20})
+    void acceptsBothCreationBoundaries(int length) {
+        String input = UUID.randomUUID().toString().substring(0, length);
+        assertTrue(service.matches(input, service.encode(input)));
     }
 
     @Test
     void countsUnicodeCodePointsForCreation() {
-        String fourteen = "🌱".repeat(14);
-        assertThrows(IllegalArgumentException.class, () -> service.encode(fourteen));
-        assertTrue(service.matches(fourteen + "a", service.encode(fourteen + "a")));
+        String seven = "🌱".repeat(7);
+        assertThrows(IllegalArgumentException.class, () -> service.validateNewPassword(seven));
+        service.validateNewPassword(seven + "a");
+        service.validateNewPassword(seven + "a".repeat(13));
+        assertThrows(IllegalArgumentException.class, () -> service.validateNewPassword(seven + "a".repeat(14)));
     }
 
     @Test
     void neverTruncatesAtUtf8Boundary() {
-        String limit = "界".repeat(24);
+        String limit = "🌱".repeat(18);
         String hash = service.encode(limit);
         assertTrue(service.matches(limit, hash));
         assertFalse(service.matches(limit + "a", hash));
