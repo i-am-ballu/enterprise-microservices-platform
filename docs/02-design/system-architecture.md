@@ -221,6 +221,8 @@ Exact table/schema naming, migration tooling, isolation levels, and retention/ba
 
 ## 6. Angular and Spring Boot REST API
 
+The implemented identity endpoints use `/api/auth/login` and `/api/auth/me`. See [Angular sign-in and workspace](angular-authentication.md) for session handling, rendering and local verification.
+
 Angular calls Spring Boot JSON REST endpoints over HTTPS. The API should have a stable version prefix such as `/api/v1` (proposed convention; exact versioning remains open). Requests and responses use explicit DTOs rather than persistence entities. Angular owns presentation and client-side form feedback; Spring Boot revalidates every external input and enforces all business rules and authorization.
 
 The API should support the MVP's incident dashboard/detail and evidence views, structured demo-record intake/update, investigation and impact results, approval requests/decisions, simulated follow-ups, and verification/timeline views. Resource names and endpoint contracts should be documented separately when implementation begins.

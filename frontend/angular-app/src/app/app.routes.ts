@@ -1,3 +1,34 @@
 import { Routes } from '@angular/router';
+import { authGuard, guestGuard, roleGuard } from './core/guards';
+import { areas } from './core/areas';
+import { Login } from './features/login/login';
 
-export const routes: Routes = [];
+const dashboard = () => import('./features/dashboard/dashboard').then((m) => m.Dashboard);
+
+export const routes: Routes = [
+  { path: 'login', component: Login, canActivate: [guestGuard], title: 'Sign in · ResolveAI' },
+  { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+  {
+    path: '',
+    canActivate: [authGuard],
+    canActivateChild: [authGuard],
+    loadComponent: () => import('./layout/workspace').then((m) => m.Workspace),
+    children: [
+      { path: 'dashboard', loadComponent: dashboard, title: 'Dashboard · ResolveAI' },
+      ...areas.map((area) => ({
+        path: area.path,
+        loadComponent: dashboard,
+        canActivate: [roleGuard(area.role)],
+        title: area.title + ' access · ResolveAI',
+        data: { area },
+      })),
+      {
+        path: 'access-denied',
+        loadComponent: dashboard,
+        data: { denied: true },
+        title: 'Access denied · ResolveAI',
+      },
+    ],
+  },
+  { path: '**', redirectTo: 'dashboard' },
+];

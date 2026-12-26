@@ -1,0 +1,55 @@
+@if (auth.user(); as user) {
+  <div class="workspace" (keydown.escape)="open.set(false)">
+    <aside>
+      <div class="brand">
+        <app-brand />
+        <button
+          class="toggle"
+          type="button"
+          aria-label="Toggle navigation"
+          aria-controls="navigation"
+          [attr.aria-expanded]="open()"
+          (click)="open.set(!open())"
+        >
+          <app-icon [name]="open() ? 'close' : 'menu'" />
+        </button>
+      </div>
+      <nav id="navigation" aria-label="Workspace" [class.open]="open()">
+        <a
+          routerLink="/dashboard"
+          routerLinkActive="selected"
+          ariaCurrentWhenActive="page"
+          (click)="open.set(false)"
+        >
+          <app-icon name="home" />Dashboard
+        </a>
+        @if (areas().length) {
+          <p class="eyebrow">Role guides</p>
+        }
+        @for (area of areas(); track area.role) {
+          <a
+            [routerLink]="['/', area.path]"
+            routerLinkActive="selected"
+            ariaCurrentWhenActive="page"
+            (click)="open.set(false)"
+          >
+            <app-icon [name]="area.icon" />{{ area.title }}
+          </a>
+        }
+      </nav>
+    </aside>
+    <div class="content">
+      <header>
+        <div class="avatar" aria-hidden="true">{{ initials() }}</div>
+        <div class="identity">
+          <strong>{{ user.displayName }}</strong>
+          <p>{{ roles() || 'No assigned roles' }}</p>
+        </div>
+        <button class="logout" type="button" (click)="auth.logout()">
+          <app-icon name="logout" />Sign out
+        </button>
+      </header>
+      <main><router-outlet /></main>
+    </div>
+  </div>
+}

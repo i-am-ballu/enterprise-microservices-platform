@@ -1,0 +1,40 @@
+@if (user(); as account) {
+  @if (denied()) {
+    <p class="eyebrow">Workspace access</p>
+    <h1>Access denied</h1>
+    <p>This account does not have the required business role.</p>
+    <a routerLink="/dashboard">Return to dashboard</a>
+  } @else if (area) {
+    <a routerLink="/dashboard">Dashboard</a>
+    <h1>{{ area.title }} role guide</h1>
+    <section>
+      <h2>{{ roleNames[area.role] }}</h2>
+      <p>{{ area.scope }}</p>
+      <p>{{ area.constraint }}</p>
+    </section>
+    <p>This guide describes your role. Operational tools are not available yet.</p>
+  } @else {
+    <p class="eyebrow">Dashboard</p>
+    <h1>Welcome, {{ account.displayName }}</h1>
+    <p>
+      Signed in as <strong>{{ account.username }}</strong>
+    </p>
+    <section>
+      <h2>Your workspace access</h2>
+      <p>Review your assigned roles and their responsibilities.</p>
+      @for (guide of guides(); track guide.role) {
+        <a [routerLink]="['/', guide.path]">
+          <span class="badge"><app-icon [name]="guide.icon" /></span>
+          <span
+            ><strong>{{ roleNames[guide.role] }}</strong
+            ><small>{{ guide.scope }}</small></span
+          >
+          <app-icon name="arrow" />
+        </a>
+      } @empty {
+        <p>You have no assigned business roles.</p>
+      }
+    </section>
+    <p>Incident management and business records are not available in this release.</p>
+  }
+}

@@ -1,0 +1,88 @@
+<main class="split">
+  <section class="entry" aria-labelledby="welcome">
+    <app-brand />
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <h1 id="welcome">Welcome back</h1>
+      <p class="intro">Sign in to your ResolveAI workspace.</p>
+      @let username = form.controls.username;
+      @let password = form.controls.password;
+      <label for="username">Username</label>
+      <div class="field">
+        <app-icon name="user" />
+        <input
+          id="username"
+          type="text"
+          name="username"
+          formControlName="username"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="Enter your username"
+          [readOnly]="loading()"
+          [attr.aria-invalid]="username.touched && username.invalid"
+          aria-describedby="username-error"
+          required
+        />
+      </div>
+      <div class="invalid" id="username-error" aria-live="polite">
+        @if (username.touched && username.invalid) {
+          Enter a username without leading or trailing spaces.
+        }
+      </div>
+      <label for="password">Password</label>
+      <div class="field">
+        <app-icon name="lock" />
+        <input
+          id="password"
+          name="password"
+          formControlName="password"
+          [type]="visible() ? 'text' : 'password'"
+          autocomplete="current-password"
+          placeholder="Enter your password"
+          required
+          [readOnly]="loading()"
+          [attr.aria-invalid]="password.touched && password.invalid"
+          aria-describedby="password-error"
+        />
+        <button
+          class="reveal"
+          type="button"
+          [attr.aria-label]="visible() ? 'Hide password' : 'Show password'"
+          (click)="visible.set(!visible())"
+        >
+          <app-icon [name]="visible() ? 'hidden' : 'eye'" />
+        </button>
+      </div>
+      <div class="invalid" id="password-error" aria-live="polite">
+        @if (password.touched && password.invalid) {
+          Enter your password.
+        }
+      </div>
+      @if (error()) {
+        <div role="alert"><app-icon name="alert" />{{ error() }}</div>
+      }
+      <button class="primary" type="submit" [disabled]="loading()" [attr.aria-busy]="loading()">
+        @if (loading()) {
+          <span class="spinner"></span> Signing in…
+        } @else {
+          Sign in <app-icon name="arrow" />
+        }
+      </button>
+      <p class="session"><app-icon name="shield" /> Refreshing this page will sign you out.</p>
+    </form>
+    <footer>© 2026 ResolveAI</footer>
+  </section>
+  <aside class="visual" aria-label="About ResolveAI">
+    <img
+      src="/supply.svg"
+      width="720"
+      height="540"
+      alt="Illustration of a warehouse connected to goods in transit"
+    />
+    <div class="caption">
+      <div class="eyebrow">Supply chain operations</div>
+      <h2>Follow the evidence.</h2>
+      <p>Trace delivery discrepancies across purchase orders, warehouse receipts, and invoices.</p>
+    </div>
+  </aside>
+</main>
