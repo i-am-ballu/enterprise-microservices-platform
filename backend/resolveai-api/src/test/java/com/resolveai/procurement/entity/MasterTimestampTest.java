@@ -41,14 +41,17 @@ class MasterTimestampTest {
                 .applySetting("hibernate.jdbc.time_zone", "UTC")
                 .build()) {
             var metadata = new MetadataSources(registry)
-                    .addAnnotatedClass(Supplier.class).addAnnotatedClass(Product.class).buildMetadata();
+                    .addAnnotatedClass(Supplier.class).addAnnotatedClass(Product.class)
+                    .addAnnotatedClass(PurchaseOrder.class).buildMetadata();
             var options = mock(WrapperOptions.class);
             when(options.getJdbcTimeZone()).thenReturn(TimeZone.getTimeZone("UTC"));
             var row = mock(ResultSet.class);
             var stored = LocalDateTime.parse("2026-12-27T12:36:36.418");
             when(row.getObject(1, LocalDateTime.class)).thenReturn(stored);
             for (var entity : metadata.getEntityBindings()) {
-                for (String field : new String[]{"createdAt", "updatedAt"}) {
+                String[] fields = entity.getMappedClass() == PurchaseOrder.class
+                        ? new String[]{"createdAt"} : new String[]{"createdAt", "updatedAt"};
+                for (String field : fields) {
                     var type = (BasicType<?>) entity.getProperty(field).getType();
                     Object value = type.getJdbcValueExtractor().extract(row, 1, options);
                     assertThat(value).as("%s.%s", entity.getEntityName(), field).isEqualTo(stored);

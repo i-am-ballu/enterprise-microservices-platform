@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-This is a logical data model for the ResolveAI procurement-resolution MVP. Flyway migrations define the implemented physical schema. The Phase 7.1 master definitions below are approved. The confirmed stack is MySQL with Java 21, Spring Boot, Spring Data JPA, and Hibernate in one Modular Monolith.
+This is a logical data model for the ResolveAI procurement-resolution MVP. Flyway migrations define the implemented physical schema. The Phase 7.1 master and Phase 7.2 order definitions below are approved. The confirmed stack is MySQL with Java 21, Spring Boot, Spring Data JPA, and Hibernate in one Modular Monolith.
 
 The model covers structured procurement evidence, delivery-incident investigation, deterministic impact, invoice review, scoped human authorization, simulated coordination, resolution verification, and audit history. It does not define SQL, Java entities, migrations, multi-tenancy, real ERP integration, document extraction, or payment execution.
 
@@ -27,7 +27,7 @@ Each module owns its tables and repositories. Cross-module reads and requested c
 | `supplier` | `supplier_id` PK; `supplier_code` unique; `name`; `active`; `is_simulated`; `created_at`; `updated_at` | Supplier referenced by purchase orders and invoice source records. |
 | `product` | `product_id` PK; `product_code` unique; `description`; `unit_of_measure`; `active`; `is_simulated`; `created_at`; `updated_at` | A product can be ordered from multiple suppliers. |
 | `purchase_order` | `purchase_order_id` PK; `po_number` unique; `supplier_id` FK -> `supplier`; `created_by_user_id` FK -> `app_user`; `status`; `ordered_at`; `is_simulated`; `created_at` | Purchase order header. Also has candidate key (`purchase_order_id`, `supplier_id`) for consistency FKs. |
-| `purchase_order_line` | `po_line_id` PK; `purchase_order_id` FK -> `purchase_order`; `line_number`; `product_id` FK -> `product`; `product_code`; `description`; `ordered_quantity`; `unit_of_measure` | Future line. Preserve product code, description and unit as immutable order-time snapshots. Unique (`purchase_order_id`, `line_number`) and candidate key (`po_line_id`, `purchase_order_id`) support composite consistency FKs. |
+| `purchase_order_line` | `po_line_id` PK; `purchase_order_id` FK -> `purchase_order`; `line_number`; `product_id` FK -> `product`; `product_code`; `description`; `ordered_quantity`; `unit_of_measure` | Preserve product code, description and unit as immutable order-time snapshots. Unique (`purchase_order_id`, `line_number`) and candidate key (`po_line_id`, `purchase_order_id`) support composite consistency FKs. |
 | `supplier_confirmation` | `confirmation_id` PK; `purchase_order_id` FK -> `purchase_order`; `supplier_reference`; `confirmed_quantity`; `promised_at` (nullable); `recorded_at`; `is_simulated`; `source_reference` | Records what a supplier stated or committed. It never counts as warehouse receipt evidence. |
 | `goods_receipt_note` | `grn_id` PK; `supplier_id` FK -> `supplier`; `purchase_order_id` FK -> `purchase_order`; `source_grn_number` (mandatory); `document_revision` (mandatory); `receipt_date`; `document_status`; `supersedes_grn_id` FK -> `goods_receipt_note` (nullable); `duplicate_of_grn_id` FK -> `goods_receipt_note` (nullable); `is_simulated`; `source_reference`; `recorded_at`; `recorded_by_user_id` FK -> `app_user` | Immutable GRN document header, one row per source document revision. Preserve the original supplier GRN number. A corrected document may reuse that number when the supplier does so; a new `document_revision` and `grn_id` distinguish it. Unique (`supplier_id`, `source_grn_number`, `document_revision`) preserves supplier-scoped identity and immutable history. Re-import of the same tuple is idempotently mapped to the existing row. A distinct duplicate may point to its canonical GRN and is never countable. |
 | `goods_receipt_line` | `grn_line_id` PK; (`grn_id`, `purchase_order_id`) composite FK -> `goods_receipt_note`; (`po_line_id`, `purchase_order_id`) composite FK -> `purchase_order_line`; `received_quantity`; `line_status`; `source_line_reference` (nullable) | One or more product/PO-line receipt entries per GRN document. Composite FKs ensure the line's PO line belongs to the same PO as its GRN header. Receipt quantity is stored at line level. Source lines remain immutable. |
@@ -111,7 +111,7 @@ GRN correction and conflict-resolution outcomes are recorded through immutable s
 |---|---|---|
 | `app_user` — `role` | Many-to-many through `user_role` | A user may have multiple assigned human roles. |
 | `supplier` — `purchase_order` | One-to-many | Each PO has one supplier. |
-| `product` — `purchase_order_line` | One-to-many | Each future line references one product and retains its own snapshot. |
+| `product` — `purchase_order_line` | One-to-many | Each line references one product and retains its own snapshot. |
 | `purchase_order` — `purchase_order_line` | One-to-many | A PO contains ordered product lines. |
 | `purchase_order` — `supplier_confirmation` | One-to-many | Multiple claims/commitments may be recorded; none counts as receipt. |
 | `supplier` — `goods_receipt_note` | One-to-many | Source GRN numbers are unique within supplier scope. |
@@ -456,6 +456,21 @@ V3 creates only `supplier` and `product`, without seed data or a direct relation
 - Supplier name uses `VARCHAR(150)`. Product description and unit use `VARCHAR(255)` and `VARCHAR(30)`. Named checks reject empty or space-only text and restrict both required boolean flags to 0 or 1.
 - UTC writer sessions supply database time for `created_at` and `updated_at` using `DATETIME(3)`. MySQL refreshes `updated_at` on changes.
 - Future purchase order creation must check both masters are active and enforce simulation compatibility. Deactivation preserves history. Master changes must never rewrite purchase order evidence.
+
+### Phase 7.2 purchase order persistence
+
+V4 defines two InnoDB tables with `utf8mb4_0900_ai_ci`. All columns are required. Both primary keys are auto-increment `BIGINT UNSIGNED` values mapped to Java `Long`. All four foreign keys use `ON DELETE RESTRICT` and `ON UPDATE RESTRICT`.
+
+| Table | Physical contract |
+|---|---|
+| `purchase_order` | `purchase_order_id` PK, globally unique `po_number VARCHAR(50)`, `supplier_id` and `created_by_user_id` unsigned BIGINT references, `status VARCHAR(30)` restricted to exact `OPEN`, `ordered_at DATE`, explicit `is_simulated BOOLEAN`, database-generated UTC `created_at DATETIME(3)`. |
+| `purchase_order_line` | `po_line_id` PK, `purchase_order_id` and `product_id` unsigned BIGINT references, positive `line_number INT`, `product_code VARCHAR(50)`, `description VARCHAR(255)`, positive `ordered_quantity DECIMAL(19,4)`, `unit_of_measure VARCHAR(30)`. |
+
+The unique index on `(purchase_order_id, line_number)` also supports ascending line retrieval. Separate indexes cover supplier, creator and product lookup. V4 declares unique keys `(purchase_order_id, supplier_id)` and `(po_line_id, purchase_order_id)` in exactly that order for future composite foreign keys. Future child tables must declare those foreign keys to enforce matching pairs.
+
+Code and snapshot text checks reject empty and space-only values. Foreign keys guarantee existence. Activity, simulation compatibility and snapshot agreement across tables require application checks. The line inherits its order's simulation context.
+
+Use `DECIMAL(19,4)` and Java `BigDecimal` for compatible future procurement quantities. The positive representable range is 0.0001 through 999999999999999.9999. Reject values requiring rounding before writing because MySQL can round extra fractional digits during conversion. Unit-specific restrictions remain open.
 
 ### Procurement and GRN integrity
 

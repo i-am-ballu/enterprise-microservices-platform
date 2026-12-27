@@ -135,13 +135,19 @@ Phase 7.1 adds Procurement-owned supplier and product masters in V3. One product
 
 Constructors strip surrounding whitespace and uppercase stable business codes and unit codes with `Locale.ROOT`. Names and descriptions retain their case. Supply canonical codes for repository lookups. Use consistent unit codes without implicit conversion. Each record requires explicit active and simulation flags. Future workflows must prevent unintended mixing of simulated and real records.
 
-Future order creation must reject inactive suppliers and products. Each line will reference the product ID and retain its product code, description and unit of measure as historical snapshots independent of later master changes. V3 implements no order tables.
-
 #### Phase 7.1 verified milestone
 
 Flyway V3 created the Supplier and Product master tables in both the test and development databases. Existing IAM records were preserved. No supplier or product records were seeded.
 
 IAM and Procurement now use direct JDBC timestamp extraction. All 177 backend regression tests passed, and the development health endpoint returned HTTP 200.
+
+#### Phase 7.2 purchase order persistence
+
+V4 adds the [order header and line persistence contract](database-er-diagram.md#phase-72-purchase-order-persistence). Procurement normalizes stable, globally unique order numbers by stripping surrounding whitespace and uppercasing with `Locale.ROOT`. The business date uses `LocalDate` without past or future restrictions. MySQL generates the separate UTC creation timestamp. Orders start in `OPEN`, the sole supported status. Receipts and incident resolution do not change it. Further lifecycle decisions are deferred.
+
+The header references a supplier and stores a scalar IAM creator ID. Lines reference their order and product. Entity relationships are lazy and unidirectional without delete cascades. Constructors reject inactive or simulation-incompatible masters. Lines copy the product code, description and unit directly from the product into non-updatable fields. Historical reads use these snapshots even after master deactivation or changes. Quantities must be positive and exactly representable at scale four using `RoundingMode.UNNECESSARY`.
+
+Repositories support save, ID and canonical order-number lookup, number existence, individual line lookup and ascending lines per order. There is no order creation endpoint or workflow. Future transactional services must derive the creator from the authenticated context, authorize the operation, revalidate current master availability and matching simulation flags with concurrency protection, and require at least one valid line. The header, lines and mandatory audit records must commit atomically.
 
 #### Procurement workflow responsibilities
 
