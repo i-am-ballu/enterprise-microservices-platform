@@ -8,7 +8,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.Generated;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.generator.EventType;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -36,11 +38,13 @@ public class AppUser {
 
     // MySQL generates both DATETIME values in the UTC session.
     @Generated(event = EventType.INSERT)
+    @JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false,
             columnDefinition = "DATETIME(3)")
     private LocalDateTime createdAt;
 
     @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
     @Column(name = "updated_at", nullable = false, insertable = false, updatable = false,
             columnDefinition = "DATETIME(3)")
     private LocalDateTime updatedAt;

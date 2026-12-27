@@ -51,6 +51,24 @@ class AppUserRepositoryIntegrationTest extends IamRepositoryTestSupport {
         assertThat(loaded.getCreatedAt()).isNotNull().isEqualTo(user.getCreatedAt());
         assertThat(loaded.getUpdatedAt()).isEqualTo(loaded.getCreatedAt()).isEqualTo(user.getUpdatedAt());
         assertThat(loaded.getCreatedAt().getNano() % 1_000_000).isZero();
+        String createdSql = "SELECT CAST(created_at AS CHAR) FROM app_user WHERE user_id = ?";
+        String updatedSql = "SELECT CAST(updated_at AS CHAR) FROM app_user WHERE user_id = ?";
+        Long id = user.getUserId();
+        assertStoredTimestamp(loaded.getCreatedAt(), createdSql, id);
+        assertStoredTimestamp(loaded.getUpdatedAt(), updatedSql, id);
+
+        // Backdate only this rollback fixture so a same-millisecond update is observable.
+        jdbc.update("UPDATE app_user SET updated_at = created_at - INTERVAL 1 SECOND WHERE user_id = ?", id);
+        assertStoredTimestamp(user.getCreatedAt().minusSeconds(1), updatedSql, id);
+        jdbc.update("UPDATE app_user SET display_name = ? WHERE user_id = ?", "Updated fixture", id);
+        em.refresh(loaded);
+        assertThat(loaded.getCreatedAt()).isEqualTo(user.getCreatedAt());
+        assertThat(loaded.getUpdatedAt()).isAfterOrEqualTo(user.getCreatedAt());
+        assertStoredTimestamp(loaded.getUpdatedAt(), updatedSql, id);
+        flushAndClear();
+        var reloaded = users.findById(id).orElseThrow();
+        assertThat(reloaded.getUpdatedAt()).isEqualTo(loaded.getUpdatedAt());
+        assertThat(reloaded.getCreatedAt()).isEqualTo(user.getCreatedAt());
     }
 
     @Test

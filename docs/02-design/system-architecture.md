@@ -131,6 +131,20 @@ Security responsibilities across the planned modules include the following.
 
 ### Procurement
 
+Phase 7.1 adds Procurement-owned supplier and product masters in V3. One product may appear on orders from multiple suppliers. There is no direct supplier-to-product foreign key. Narrow repositories expose ID and code lookup, active code lookup, existence and save. Deactivate records to retain historical references. Future mutation workflows must enforce authorization and audit requirements.
+
+Constructors strip surrounding whitespace and uppercase stable business codes and unit codes with `Locale.ROOT`. Names and descriptions retain their case. Supply canonical codes for repository lookups. Use consistent unit codes without implicit conversion. Each record requires explicit active and simulation flags. Future workflows must prevent unintended mixing of simulated and real records.
+
+Future order creation must reject inactive suppliers and products. Each line will reference the product ID and retain its product code, description and unit of measure as historical snapshots independent of later master changes. V3 implements no order tables.
+
+#### Phase 7.1 verified milestone
+
+Flyway V3 created the Supplier and Product master tables in both the test and development databases. Existing IAM records were preserved. No supplier or product records were seeded.
+
+IAM and Procurement now use direct JDBC timestamp extraction. All 177 backend regression tests passed, and the development health endpoint returned HTTP 200.
+
+#### Procurement workflow responsibilities
+
 - Own structured purchase orders, line items, supplier confirmations, GRNs, invoices, production requirements, and their source/status metadata for the MVP.
 - Validate external record input and preserve source and simulated/real labelling.
 - Store immutable GRN source records and explicit correction/supersession relationships; never silently overwrite or delete an original. Warehouse Managers handle receipt corrections and conflict review. Record conflict decisions and source references in audit history.
@@ -219,6 +233,12 @@ Multi-step cross-module workflows use separate transactions per step, coordinate
 
 Exact table/schema naming, migration tooling, isolation levels, and retention/backup policies remain implementation decisions.
 
+### Database-generated UTC timestamps
+
+Keep MySQL writer sessions in UTC. For database-generated `DATETIME(3)` columns mapped to Java `LocalDateTime`, use `@JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)`. Direct JDBC extraction preserves the stored date and time fields. Converting through `java.sql.Timestamp` can shift those fields into the JVM default timezone.
+
+Keep MySQL responsible for generating timestamps. Preserve Hibernate's `@Generated` events so Hibernate reads creation and assignment times on insert and modification times on insert and update. Keep these columns `insertable = false` and `updatable = false` in JPA.
+
 ## 6. Angular and Spring Boot REST API
 
 The implemented identity endpoints use `/api/auth/login` and `/api/auth/me`. See [Angular sign-in and workspace](angular-authentication.md) for session handling, rendering and local verification.
@@ -262,6 +282,8 @@ Audit business-relevant outcomes, including GRN corrections and conflict decisio
 ## 10. Testing strategy
 
 ### Backend: JUnit 5 and Mockito
+
+Run timestamp integration tests in separate JVMs with `-Duser.timezone=UTC` and `-Duser.timezone=Asia/Kolkata`, keeping the MySQL session in UTC. After each applicable insert or update, select the same row by key using `CAST(column_name AS CHAR)` and parse the returned text as a local date and time without timezone conversion. Assert exact agreement, including millisecond precision, with both the generated entity value and the value after flushing, clearing and reloading. Comparing two Hibernate reads alone can hide a shared conversion error.
 
 - Unit-test deterministic quantity, GRN validation/aggregation/correction/conflict rules, impact assumptions, authorization, approval transitions, and verification conditions.
 - Test module service interfaces with collaborators mocked, including explicit denial and failure paths.

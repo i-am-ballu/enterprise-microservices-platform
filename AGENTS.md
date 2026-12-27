@@ -62,6 +62,17 @@ Do not assume additional infrastructure or dependencies without approval.
 - Keep configuration environment-specific.
 - Preserve existing working functionality.
 
+### Database-generated UTC timestamps
+
+- Map every database-generated MySQL `DATETIME(3)` field stored in UTC
+  and represented by Java `LocalDateTime` with
+  `@JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)`. Preserve `@Generated`,
+  its event settings, database defaults and automatic updates.
+- Run timestamp integration tests under both `UTC` and `Asia/Kolkata`
+  JVM timezones with UTC database sessions. Compare generated and
+  reloaded entity values exactly against raw MySQL values retrieved
+  independently with `CAST(column_name AS CHAR)`, including milliseconds.
+
 ## 6. AI and Safety Principles
 
 - AI conclusions must be supported by available evidence.

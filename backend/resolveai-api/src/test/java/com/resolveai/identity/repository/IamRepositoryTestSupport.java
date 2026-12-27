@@ -14,7 +14,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -37,6 +40,14 @@ public abstract class IamRepositoryTestSupport {
     protected Role role(RoleCode code) {
         return em.createQuery("select r from Role r where r.roleCode = :code", Role.class)
                 .setParameter("code", code).getSingleResult();
+    }
+
+    // CAST AS CHAR keeps the independent reference value out of JDBC timestamp conversion.
+    void assertStoredTimestamp(LocalDateTime actual, String sql, Object... keys) {
+        String raw = jdbc.queryForObject(sql, String.class, keys);
+        assertThat(raw).matches(".*[.][0-9]{3}");
+        assertThat(actual).isEqualTo(LocalDateTime.parse(raw.replace(' ', 'T')));
+        assertThat(actual.getNano() % 1_000_000).isZero();
     }
 
     protected void flushAndClear() {

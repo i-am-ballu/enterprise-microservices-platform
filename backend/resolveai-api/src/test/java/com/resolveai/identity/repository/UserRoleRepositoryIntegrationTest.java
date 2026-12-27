@@ -26,7 +26,7 @@ class UserRoleRepositoryIntegrationTest extends IamRepositoryTestSupport {
         var key = new UserRoleId(user.getUserId(), role.getRoleId());
         assertThat(assignments.existsById(key)).isFalse();
 
-        assignments.save(new UserRole(user, role, null));
+        var saved = assignments.save(new UserRole(user, role, null));
         flushAndClear();
 
         assertThat(assignments.existsById(key)).isTrue();
@@ -34,7 +34,11 @@ class UserRoleRepositoryIntegrationTest extends IamRepositoryTestSupport {
         assertThat(loaded.getId()).isEqualTo(key);
         assertThat(loaded.getUser().getUserId()).isEqualTo(key.getUserId());
         assertThat(loaded.getRole().getRoleId()).isEqualTo(key.getRoleId());
-        assertThat(loaded.getAssignedAt()).isNotNull();
+        assertThat(loaded.getAssignedAt()).isNotNull().isEqualTo(saved.getAssignedAt());
+        assertStoredTimestamp(loaded.getAssignedAt(), """
+                SELECT CAST(assigned_at AS CHAR) FROM user_role
+                WHERE user_id = ? AND role_id = ?
+                """, key.getUserId(), key.getRoleId());
         assertThat(loaded.getAssignedBy()).isNull();
     }
 
