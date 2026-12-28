@@ -45,8 +45,10 @@ class MasterTimestampTest {
                     Supplier.class, new String[]{"createdAt", "updatedAt"},
                     Product.class, new String[]{"createdAt", "updatedAt"},
                     PurchaseOrder.class, new String[]{"createdAt"},
+                    GoodsReceiptNote.class, new String[]{"recordedAt"},
                     SupplierConfirmation.class, new String[]{"recordedAt", "promisedAt"});
-            var sources = new MetadataSources(registry).addAnnotatedClass(PurchaseOrderLine.class);
+            var sources = new MetadataSources(registry).addAnnotatedClass(PurchaseOrderLine.class)
+                    .addAnnotatedClass(GoodsReceiptLine.class);
             fields.keySet().forEach(sources::addAnnotatedClass);
             var metadata = sources.buildMetadata();
             var options = mock(WrapperOptions.class);

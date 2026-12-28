@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-This is a logical data model for the ResolveAI procurement-resolution MVP. Flyway migrations define the implemented physical schema. The Phase 7.1 master, Phase 7.2 order and Phase 7.3 supplier confirmation definitions below are approved. The confirmed stack is MySQL with Java 21, Spring Boot, Spring Data JPA, and Hibernate in one Modular Monolith.
+This is a logical data model for the ResolveAI procurement-resolution MVP. Flyway migrations define the implemented physical schema. The Phase 7.1 master, Phase 7.2 order, Phase 7.3 supplier confirmation and Phase 7.4 GRN definitions below are approved. The confirmed stack is MySQL with Java 21, Spring Boot, Spring Data JPA, and Hibernate in one Modular Monolith.
 
 The model covers structured procurement evidence, delivery-incident investigation, deterministic impact, invoice review, scoped human authorization, simulated coordination, resolution verification, and audit history. It does not define SQL, Java entities, migrations, multi-tenancy, real ERP integration, document extraction, or payment execution.
 
@@ -423,7 +423,7 @@ erDiagram
     GOODS_RECEIPT_NOTE ||--|{ GOODS_RECEIPT_LINE : contains
     PURCHASE_ORDER_LINE ||--o{ GOODS_RECEIPT_LINE : received_against
     GOODS_RECEIPT_NOTE o|--o| GOODS_RECEIPT_NOTE : newer_supersedes_previous
-    GOODS_RECEIPT_NOTE ||--o{ GOODS_RECEIPT_NOTE : canonical_for_duplicates
+    GOODS_RECEIPT_NOTE |o--o{ GOODS_RECEIPT_NOTE : canonical_for_duplicates
     APP_USER ||--o{ GOODS_RECEIPT_NOTE : records
     SUPPLIER ||--o{ PROCUREMENT_INVOICE : issues
     PURCHASE_ORDER ||--o{ PROCUREMENT_INVOICE : referenced_by
@@ -494,6 +494,22 @@ V5 creates a single InnoDB `supplier_confirmation` table with `utf8mb4_0900_ai_c
 - Indexed restrictive foreign keys reference V4's `purchase_order(purchase_order_id, supplier_id)` and `purchase_order_line(po_line_id, purchase_order_id)`. The supplier is therefore constrained through the order.
 - The indexed self-reference `(supersedes_confirmation_id, po_line_id, purchase_order_id)` targets the unique key `(confirmation_id, po_line_id, purchase_order_id)`. A unique predecessor ID prevents two direct successors. All three foreign keys restrict update and delete. Exact reference, matching type and increasing revision are cross-row rules enforced in Java.
 
+### Phase 7.4 warehouse receipt persistence
+
+V6 creates only the two immutable source tables below using InnoDB and `utf8mb4_0900_ai_ci`. All IDs use `BIGINT UNSIGNED` with Java `Long`. Both primary keys are auto-incremented. Only the two header links and the source line reference are nullable.
+
+| Table | Physical contract |
+|---|---|
+| `goods_receipt_note` | `grn_id` PK, `supplier_id`, `purchase_order_id`, `source_grn_number VARCHAR(100)`, positive `document_revision INT`, `receipt_date DATE`, `document_status VARCHAR(30)`, `supersedes_grn_id`, `duplicate_of_grn_id`, `is_simulated BOOLEAN`, `source_reference VARCHAR(255)`, database-generated UTC `recorded_at DATETIME(3)`, `recorded_by_user_id` FK to `app_user`. |
+| `goods_receipt_line` | `grn_line_id` PK, `grn_id`, `purchase_order_id`, `po_line_id`, `received_quantity DECIMAL(19,4)`, `line_status VARCHAR(30)`, `source_line_reference VARCHAR(100)`. |
+
+- Both statuses accept exactly `ACCEPTED`, `POSTED`, `CANCELLED`, `REVERSED` or `REJECTED` with binary comparisons. The first two line statuses require positive quantities. The other three allow zero or positive quantities. Nonzero source values on excluded records do not establish receipt eligibility. Java rejects excess precision before MySQL can round. There is no order-quantity cap.
+- Preserve the historical product identity, description and unit through the referenced PO line. No current master lookup or active-master condition redefines historical receipt evidence.
+- V6 declares both composite candidate keys in the order specified above. It indexes all six restrictive foreign keys. The two self-references use InnoDB's default restrictive behavior so the exclusivity check needs no explicit referential actions on its columns. A second check prevents a REJECTED document from occupying the unique successor slot. Rejected source records can be stored independently. Self-link and chain validation belong in Procurement, outside checks on generated IDs.
+- V7 adds enforced checks `chk_grn_supersedes_positive` and `chk_grn_duplicate_positive`. Each optional GRN link must be NULL or strictly positive. The [MySQL 26.7.0 diagnostic](grn-zero-reference-investigation.md) observed two zero-valued orphan references with foreign-key checking enabled. The new checks apply to the referencing columns only, leaving the V6 composite foreign keys, generated ID, indexes and nullable relationships intact. Positive IDs alone cannot establish existence, canonical status or acyclic history.
+- Source identifiers preserve case and internal characters after trimming. Under the case- and accent-insensitive collation a matching identity is only a candidate for re-import. Compare the complete source and line evidence before treating a re-import as identical. Conflicting payloads require review.
+- Multiple physical lines may refer to the same PO line. The optional source line locator is not a unique key. Retrieval by generated line ID gives deterministic storage order, not a source sequence. Future ingestion must distinguish independent physical entries from repeated imports using the document and original line evidence. Hold ambiguous repeated references for review before counting.
+
 ### Procurement and GRN integrity
 
 - One `goods_receipt_note` row represents one GRN document; each document has one or more `goods_receipt_line` rows. A GRN document may contain multiple PO-line products.
@@ -505,7 +521,7 @@ V5 creates a single InnoDB `supplier_confirmation` table with `utf8mb4_0900_ai_c
 - A GRN cannot be classified as both duplicate and correction: `supersedes_grn_id` and `duplicate_of_grn_id` must not both be non-null.
 - A correction must be recorded after the superseded source row. Enforce chronology and reject supersession cycles in Procurement before insert; source fields remain immutable.
 - Reject supersession cycles. Because MySQL FK/unique constraints alone cannot generally enforce arbitrary acyclic chains, validate the proposed parent chain in Procurement's transaction before insert; retain the unique successor constraint as the database guard against branching.
-- GRN document states are interpreted as follows: accepted and current documents are eligible; duplicate, superseded, cancelled, reversed, rejected, and unresolved-conflict documents are ineligible and contribute zero. Only valid receipt lines under eligible documents contribute quantity. A correction makes the superseded document ineligible; the correction itself must be accepted, current, and line-valid to count.
+- GRN document states are interpreted as follows: accepted or posted current documents are potentially eligible; duplicate, superseded, cancelled, reversed, rejected, and unresolved-conflict documents are ineligible and contribute zero. Only valid receipt lines under eligible documents contribute quantity. Only an effective authorized replacement excludes its predecessor. A rejected or failed correction attempt leaves prior valid evidence intact. Authorized cancellations and reversals can exclude a receipt without contributing quantity.
 - Conflicting GRNs remain excluded until a Warehouse Manager records a manual resolution. The source record remains unchanged; record the decision and source references in the append-oriented audit history.
 - GRN source headers and lines are immutable after insertion. Corrections add records; they do not overwrite or delete source records.
 - Supplier confirmations and dispatch evidence never count as warehouse receipt.
@@ -532,5 +548,5 @@ V5 creates a single InnoDB `supplier_confirmation` table with `utf8mb4_0900_ai_c
 3. Should `source_type` plus `source_record_id` remain service-validated logical references, or is stronger source-reference integrity required for the MVP?
 4. What retention and access rules apply to audit events and immutable procurement source records?
 5. Are production requirements versioned snapshots, or should each new source update replace the current requirement while preserving audit history?
-6. How will `document_revision` be assigned when a supplier reuses a GRN number without providing an explicit revision indicator? The identity and idempotency rule must still distinguish a true correction from a repeated import.
+6. Which authorized review process will establish an explicit `document_revision` if the supplier omits it? The identity and idempotency rule must still distinguish a true correction from a repeated import.
 
