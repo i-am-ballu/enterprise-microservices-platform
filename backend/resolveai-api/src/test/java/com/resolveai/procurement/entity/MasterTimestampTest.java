@@ -47,6 +47,8 @@ class MasterTimestampTest {
                     PurchaseOrder.class, new String[]{"createdAt"},
                     GoodsReceiptNote.class, new String[]{"recordedAt"},
                     ProcurementInvoice.class, new String[]{"recordedAt"},
+                    InventorySnapshot.class, new String[]{"snapshotAt", "recordedAt"},
+                    ProductionRequirement.class, new String[]{"requiredBy", "recordedAt"},
                     SupplierConfirmation.class, new String[]{"recordedAt", "promisedAt"});
             var sources = new MetadataSources(registry).addAnnotatedClass(PurchaseOrderLine.class)
                     .addAnnotatedClass(GoodsReceiptLine.class)

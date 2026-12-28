@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-This is a logical data model for the ResolveAI procurement-resolution MVP. Flyway migrations define the implemented physical schema. The Phase 7.1 master, Phase 7.2 order, Phase 7.3 supplier confirmation, Phase 7.4 GRN and Phase 7.5 invoice definitions below are approved. The confirmed stack is MySQL with Java 21, Spring Boot, Spring Data JPA, and Hibernate in one Modular Monolith.
+This is a logical data model for the ResolveAI procurement-resolution MVP. Flyway migrations define the implemented physical schema. The Phase 7.1 master, Phase 7.2 order, Phase 7.3 supplier confirmation, Phase 7.4 GRN, Phase 7.5 invoice and Phase 7.6 inventory and demand definitions below are approved. The confirmed stack is MySQL with Java 21, Spring Boot, Spring Data JPA, and Hibernate in one Modular Monolith.
 
 The model covers structured procurement evidence, delivery-incident investigation, deterministic impact, invoice review, scoped human authorization, simulated coordination, resolution verification, and audit history. It does not define SQL, Java entities, migrations, multi-tenancy, real ERP integration, document extraction, or payment execution.
 
@@ -33,6 +33,7 @@ Each module owns its tables and repositories. Cross-module reads and requested c
 | `goods_receipt_line` | `grn_line_id` PK; (`grn_id`, `purchase_order_id`) composite FK -> `goods_receipt_note`; (`po_line_id`, `purchase_order_id`) composite FK -> `purchase_order_line`; `received_quantity`; `line_status`; `source_line_reference` (nullable) | One or more product/PO-line receipt entries per GRN document. Composite FKs ensure the line's PO line belongs to the same PO as its GRN header. Receipt quantity is stored at line level. Source lines remain immutable. |
 | `procurement_invoice` | `procurement_invoice_id` PK; `supplier_invoice_number`; (`purchase_order_id`, `supplier_id`) composite FK -> `purchase_order`; `invoice_date`; `invoice_amount` (nullable); `currency_code` (nullable); `source_reference`; `is_simulated`; `recorded_at` | Supplier's source request for payment. This is separate from the Invoice Review aggregate and has no review status. Candidate key (`procurement_invoice_id`, `purchase_order_id`) supports invoice-line consistency. |
 | `procurement_invoice_line` | `procurement_invoice_line_id` PK; (`procurement_invoice_id`, `purchase_order_id`) composite FK -> `procurement_invoice`; (`po_line_id`, `purchase_order_id`) composite FK -> `purchase_order_line`; `invoiced_quantity`; `unit_price` (nullable); `line_amount` (nullable) | Invoice quantities by PO line. Composite FKs ensure the referenced PO line belongs to the same PO as the invoice header. |
+| `inventory_snapshot` | `inventory_snapshot_id` PK, `product_id` FK -> `product`, `usable_quantity`, `unit_of_measure`, `snapshot_at`, `recorded_at`, `source_reference`, `is_simulated` | Inclusive production-eligible stock at observation time. |
 | `production_requirement` | `production_requirement_id` PK; `po_line_id` FK -> `purchase_order_line`; `required_quantity`; `required_by`; `recorded_at`; `source_reference`; `is_simulated` | Production demand for deterministic impact analysis. The MVP does not assume missing inventory or inbound-supply data. |
 
 GRN correction and conflict-resolution outcomes are recorded through immutable source records plus source-linked evidence status and audit events. Unresolved conflicts remain excluded from receipt aggregation; a Warehouse Manager's resolution decision and source references are retained in the audit timeline. No silent update or deletion of a GRN source record is permitted.
@@ -126,6 +127,7 @@ GRN correction and conflict-resolution outcomes are recorded through immutable s
 | `supplier` / `purchase_order` — `procurement_invoice` | One-to-many | Invoice source records remain Procurement-owned. |
 | `procurement_invoice` — `procurement_invoice_line` | One-to-many | Invoice lines retain requested quantities independently of review state. |
 | `purchase_order_line` — `procurement_invoice_line` | One-to-many | Each invoice line refers to a PO line from the same PO as its invoice. |
+| `product` — `inventory_snapshot` | One-to-many | Independent observations, including simultaneous conflicting evidence. |
 | `purchase_order_line` — `production_requirement` | One-to-many | Requirements feed deterministic impact analysis. Missing inventory/inbound data means impact is unknown. |
 | `business_case` — `delivery_incident` | One-to-many | A case groups issues; incident lifecycle remains independent. |
 | `business_case` — `invoice_review` | One-to-many | A case may group multiple invoice reviews; delivery closure does not resolve them. |
@@ -263,6 +265,16 @@ erDiagram
         decimal invoiced_quantity
         decimal unit_price
         decimal line_amount
+    }
+    INVENTORY_SNAPSHOT {
+        bigint inventory_snapshot_id PK
+        bigint product_id FK
+        decimal usable_quantity
+        string unit_of_measure
+        datetime snapshot_at
+        datetime recorded_at
+        string source_reference
+        boolean is_simulated
     }
     PRODUCTION_REQUIREMENT {
         bigint production_requirement_id PK
@@ -429,6 +441,7 @@ erDiagram
     PURCHASE_ORDER ||--o{ PROCUREMENT_INVOICE : referenced_by
     PROCUREMENT_INVOICE ||--|{ PROCUREMENT_INVOICE_LINE : contains
     PURCHASE_ORDER_LINE ||--o{ PROCUREMENT_INVOICE_LINE : billed_against
+    PRODUCT ||--o{ INVENTORY_SNAPSHOT : observed_in
     PURCHASE_ORDER_LINE ||--o{ PRODUCTION_REQUIREMENT : required_for
     APP_USER ||--o{ BUSINESS_CASE : creates
     APP_USER ||--o{ INVESTIGATION : requests
@@ -518,6 +531,12 @@ The required `invoice_date` is a source DATE with no chronology rule relative to
 
 V8 requires positive DECIMAL(19,4) billed quantities. Optional invoice and line amounts are DECIMAL(19,4), and optional unit prices are DECIMAL(19,6). Monetary values must be nonnegative. Java rejects inexact inputs before SQL conversion. MySQL checks stored values and cannot reconstruct precision lost by a direct SQL writer. A header amount requires currency in both layers. The entity enforces the cross-table currency requirement for either line value. Currency alone is permitted. Java uppercases ASCII letters with Locale.ROOT and the SQL CHECK verifies three uppercase ASCII bytes independently of collation. This validates format only.
 
+### Phase 7.6 inventory and production requirements
+
+V9 preserves immutable Procurement observations with generated unsigned BIGINT IDs. Each required positive FK references one primary key with restrictive updates and deletes. The only unique keys are the primary keys. Both tables index the parent with simulation context, business time and ID, plus the parent with source reference. Source references are required, nonblank and repeatable (255 characters). The explicit simulation flag must be 0 or 1 and constructors check the parent context.
+
+Inventory uses nonnegative DECIMAL(19,4) and stores its historical unit (30 characters). Requirements use positive DECIMAL(19,4) and inherit product and unit from the immutable PO line. Demand may exceed the order. Java checks exact representability before SQL conversion. Source observation times and production deadlines require explicit offsets and exact milliseconds, normalized to UTC DATETIME(3). MySQL independently generates UTC recorded_at at insertion. Master deactivation preserves history.
+
 ### Procurement and GRN integrity
 
 - One `goods_receipt_note` row represents one GRN document; each document has one or more `goods_receipt_line` rows. A GRN document may contain multiple PO-line products.
@@ -555,6 +574,6 @@ V8 requires positive DECIMAL(19,4) billed quantities. Optional invoice and line 
 2. Should a Business Case issue belong to exactly one Business Case (as modeled), or may an issue be linked to multiple cases later?
 3. Should `source_type` plus `source_record_id` remain service-validated logical references, or is stronger source-reference integrity required for the MVP?
 4. What retention and access rules apply to audit events and immutable procurement source records?
-5. Are production requirements versioned snapshots, or should each new source update replace the current requirement while preserving audit history?
+5. Which stable source identity, revision and allocation rules will distinguish independent demand from corrections to immutable production observations?
 6. Which authorized review process will establish an explicit `document_revision` if the supplier omits it? The identity and idempotency rule must still distinguish a true correction from a repeated import.
 

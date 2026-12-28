@@ -7,6 +7,10 @@ final class ProcurementQuantity {
     private ProcurementQuantity() {
     }
 
+    static BigDecimal nonNegative(BigDecimal value) {
+        return value != null && value.signum() == 0 ? BigDecimal.ZERO.setScale(4) : positive(value);
+    }
+
     static BigDecimal positive(BigDecimal value) {
         if (value == null || value.signum() <= 0) {
             throw new IllegalArgumentException("Quantity must be positive");

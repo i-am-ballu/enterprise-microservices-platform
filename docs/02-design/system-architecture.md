@@ -181,9 +181,19 @@ Invoices may precede receipts. Partial billing and overbilling retain the full p
 
 For a simulated 1,000-unit order and matching supplier claim, a 700-unit receipt leaves the invoice at 1,000. A further 300-unit receipt leaves its IDs, timestamp, amounts and billed quantity unchanged. A single 1,000-unit receipt likewise leaves the 1,000-unit invoice intact. Only warehouse evidence can establish receipt. Approval Management owns the future separate Invoice Review, which starts at `PENDING_REVIEW` and remains pending when delivery resolves in the demo. V8 records no review decisions or discrepancy calculations.
 
+#### Phase 7.6 inventory and production evidence
+
+Procurement owns immutable inventory snapshots and PO-line production requirements. One availability scope applies per product and simulation context. Sources provide total production-eligible stock including released receipts already reflected in the balance and excluding unavailable, rejected, quarantined and otherwise reserved stock. Never create snapshots from GRNs or add receipt quantities to the inclusive balance. Movements between observations cannot be reconstructed from receipt dates alone.
+
+Filter observations by both effective time and recorded knowledge time (inclusive) before selecting the latest effective timestamp. Return all ties. IDs only order results. Explicit zero is known at observation time. Absent, stale, conflicting or incompatible evidence leaves impact unknown. Future services must establish freshness, scope, authorized ingestion, audit and explicit unit reconciliation before accepting mismatched source units. Preserve the original source and reconciliation evidence. Never relabel historical quantities after a master change.
+
+Demand inherits the PO-line unit. Preserve repeated sources and multiple observations without summing, deduplicating, replacing or inferring revisions. Allocation, competing demand, correction identity and supersession remain open. Supplier claims, delivery commitments, warehouse receipts, usable stock and invoice quantities have distinct meanings. Missing commitments cannot establish zero inbound. Future automated impact analysis requires structured or explicitly traceable completeness evidence for other eligible supply usable by the deadline. Independent inbound persistence is deferred.
+
+In the simulated 1,000-unit order, claim and invoice scenario, a 700-unit receipt and independently observed 700 usable units support a conditional shortage of 200 against 900 demand only with verified zero other usable inbound and no competing allocation. A later 300-unit receipt and independent 1,000-unit balance preserve the earlier evidence. Persistence performs no calculation or approval.
+
 #### Procurement workflow responsibilities
 
-- Own structured purchase orders, line items, supplier confirmations, GRNs, invoices, production requirements, and their source/status metadata for the MVP.
+- Own structured purchase orders, line items, supplier confirmations, GRNs, invoices, inventory snapshots, production requirements, and their source/status metadata for the MVP.
 - Validate external record input and preserve source and simulated/real labelling.
 - Store immutable GRN source records and explicit correction/supersession relationships; never silently overwrite or delete an original. Warehouse Managers handle receipt corrections and conflict review. Record conflict decisions and source references in audit history.
 - Implement deterministic GRN validity and aggregation: unique GRN ID, PO and product/line reference, positive quantity, receipt date, and accepted/posted status; exclude duplicates, cancelled, reversed, rejected, and superseded records; flag unresolved conflicts; treat missing required fields as insufficient evidence.
