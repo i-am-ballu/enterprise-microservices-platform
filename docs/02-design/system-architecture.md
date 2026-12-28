@@ -210,6 +210,20 @@ In the simulated 1,000-unit order, claim and invoice scenario, a 700-unit receip
 
 ### Incident Management
 
+#### Phase 7.7 persistence boundary
+
+The verified development and isolated test baseline is V11. V10 introduced the two aggregates. On MySQL 26.7.0 its order index allowed an incident without a matching order when the optional line was null. V11 isolates the mandatory FK on `idx_delivery_incident_order(purchase_order_id)`. Keep the optional composite relationship on its own index. Treat a nullable suffix on an index supporting a mandatory FK as a review trigger. Check inserts, updates, parent changes and concurrent transactions before accepting a replacement. See the [investigation](incident-order-fk-investigation.md) and [acceptance record](phase-7-7-acceptance.md).
+
+`com.resolveai.incident` uses a mandatory lazy association from incident to case and scalar IAM and Procurement identifiers. Narrow repositories support persistence, case number and status searches, case and order history, and open candidates by exact order, line and type. Null line scope matches only order-wide candidates. No public lifecycle mutations or delete methods are exposed. UTC DATETIME(3) fields use direct LocalDateTime JDBC extraction. Creation and detection times are database generated.
+
+The incident module owns Business Cases and Delivery Incidents. Only the mandatory lazy case association uses another entity. Creator, PO and optional PO-line IDs are scalar references across modules. A null line identifies only PO-wide candidates. Retain all matches. Neither a unique case number nor a generated incident ID establishes business incident identity. Never allocate numbers using MAX(id) + 1. Preserve historical resolved occurrences without reopening or inferring recurrence.
+
+Derive simulation context from the referenced PO through Procurement. An empty case has no established context. V10 cannot prevent mixing real and simulated issues. Future transactional services must enforce one context across all linked issues and evidence. Require a truthful authenticated human case creator until a system actor model is approved. Never invent a user or attribute autonomous actions to an arbitrary human.
+
+Before operational creation or mutation, approve and enforce business identity, retry idempotency, concurrent detection, recurrence and lost-update protection. Require current role authorization, validated evidence and mandatory audit writes atomic with each critical change. V10 exposes no such workflow. Only successful deterministic verification of current eligible receipts can support delivery closure. Recording a further 300 units after 700 does not itself resolve an incident, change inclusive inventory, close the case or approve the invoice. A pending Invoice Review remains independently owned by Approval Management.
+
+#### Future workflow responsibilities
+
 - Detect and track procurement incidents using deterministic rules and available records; the primary scenario is the 300-unit discrepancy between 1,000 ordered and 700 validly received.
 - Own delivery incident lifecycle, status, severity/priority fields, evidence links, user-visible summaries, and the Business Case grouping record for the MVP. A Business Case can group the delivery incident and invoice review issue without merging their lifecycle states. Keep the relationship flexible enough for future multiple related incidents and invoices.
 - Orchestrate the incident-resolution use case by calling Procurement, Evidence Management, Business Impact Analysis, AI Investigation, Approval Management, Coordination, Resolution Verification, and Audit Management through explicit service interfaces. No module calls back into the orchestrator.

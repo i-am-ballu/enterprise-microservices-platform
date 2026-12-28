@@ -553,6 +553,25 @@ Inventory uses nonnegative DECIMAL(19,4) and stores its historical unit (30 char
 - GRN source headers and lines are immutable after insertion. Corrections add records; they do not overwrite or delete source records.
 - Supplier confirmations and dispatch evidence never count as warehouse receipt.
 
+### Phase 7.7 Incident Management persistence
+
+V10 preserves the six Business Case and ten Delivery Incident attributes above. Both use generated unsigned BIGINT keys with positive Java Long references. All four foreign keys restrict update and delete. The direct PO key must apply even when the line is null. MySQL 26.7.0 accepted missing positive orders under V10. V11 corrected the supporting index and verified enforcement for this case. The optional composite key uses V4's exact `(po_line_id, purchase_order_id)` order. Deactivation preserves creator and procurement history.
+
+Case numbers are stable, globally unique VARCHAR(50) values. Strip surrounding whitespace and uppercase with Locale.ROOT before measuring length. MySQL utf8mb4_0900_ai_ci treats case and accent variants as equal for uniqueness. Java normalization does not define database identity. The required title preserves case (255 characters). Cases support only OPEN. The creator is a mandatory human user. MySQL supplies created_at and detected_at as UTC DATETIME(3) on insertion. Detection time records first persistence by ResolveAI, independent of external events.
+
+Use case-sensitive VARCHAR checks for PARTIAL_DELIVERY, OPEN or RESOLVED incident status and UNASSESSED, LOW, MEDIUM or HIGH priority. New incidents are OPEN and UNASSESSED with null resolution fields. RESOLVED requires a nonblank summary and a UTC resolution time at or after detection. These checks establish structural consistency only. Non-unique lookups preserve multiple candidates and historical occurrences. No assignment, recurrence, reopening or automatic case closure is defined.
+
+#### Verified V11 relationship indexes
+
+| Foreign key | Child columns in index order | Parent key |
+|---|---|---|
+| `fk_business_case_creator` | `created_by_user_id` | `app_user(user_id)` |
+| `fk_delivery_incident_case` | `business_case_id` (leading column) | `business_case(business_case_id)` |
+| `fk_delivery_incident_order` | `purchase_order_id` alone | `purchase_order(purchase_order_id)` |
+| `fk_delivery_incident_line_order` | `po_line_id, purchase_order_id` | `purchase_order_line(po_line_id, purchase_order_id)` |
+
+V11 replaces `idx_delivery_incident_order_scope` with `idx_delivery_incident_order` and retains `idx_delivery_incident_line_order`. The two tables have 16 columns, two primary keys, four restrictive foreign keys, 12 enforced checks, six non-unique secondary indexes and one unique case-number index. Only the optional line scope may omit its parent match. See the [V10 reproduction and V11 regression results](incident-order-fk-investigation.md).
+
 ### Business Case and lifecycle integrity
 
 - `delivery_incident.business_case_id` and `invoice_review.business_case_id` are separate FKs. Closing a delivery incident must not update Invoice Review state.
