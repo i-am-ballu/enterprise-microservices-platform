@@ -173,6 +173,14 @@ Future Procurement services must authenticate the Warehouse Manager, derive the 
 
 Before aggregation, implement durable conflict detection and Warehouse Manager review. Preserve ambiguous, insufficient or conflicting evidence for review outside the countable set. Match the entire document and its lines to resolve identical re-imports idempotently. Review conflicting payloads and ambiguous repeated physical lines before counting. A later duplicate finding must be an authorized, audited decision referencing unchanged source evidence. V6 adds no review table, mutable flags or workflow. Database constraints alone cannot enforce immutable history against direct SQL writers.
 
+#### Phase 7.5 invoice source persistence
+
+Procurement owns immutable invoice headers and lines. Repositories save new records and return candidates by order, supplier and external number or source, invoice and PO line. Generated IDs distinguish documents sharing a supplier invoice number. V8 provides no database-level retry idempotency. A future authorized, audited ingestion service must establish durable identity, distinguish repeated physical entries from accidental duplicate lines and persist a complete document atomically. Multiple lines may reference the same PO line. Never silently merge invoices or generate revisions on collision. Duplicate detection and corrections are deferred.
+
+Invoices may precede receipts. Partial billing and overbilling retain the full positive supplier quantity in the historical PO-line unit. Ingestion must explicitly reconcile different source units before storage. Master changes and deactivation cannot reinterpret the PO snapshot. The supplier's stated total, line amounts and unit prices are independent evidence. Arithmetic discrepancies never trigger recalculation or rejection. Tax, freight, exchange, credit notes, payable calculations and payments are outside V8.
+
+For a simulated 1,000-unit order and matching supplier claim, a 700-unit receipt leaves the invoice at 1,000. A further 300-unit receipt leaves its IDs, timestamp, amounts and billed quantity unchanged. A single 1,000-unit receipt likewise leaves the 1,000-unit invoice intact. Only warehouse evidence can establish receipt. Approval Management owns the future separate Invoice Review, which starts at `PENDING_REVIEW` and remains pending when delivery resolves in the demo. V8 records no review decisions or discrepancy calculations.
+
 #### Procurement workflow responsibilities
 
 - Own structured purchase orders, line items, supplier confirmations, GRNs, invoices, production requirements, and their source/status metadata for the MVP.
