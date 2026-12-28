@@ -149,6 +149,18 @@ The header references a supplier and stores a scalar IAM creator ID. Lines refer
 
 Repositories support save, ID and canonical order-number lookup, number existence, individual line lookup and ascending lines per order. There is no order creation endpoint or workflow. Future transactional services must derive the creator from the authenticated context, authorize the operation, revalidate current master availability and matching simulation flags with concurrency protection, and require at least one valid line. The header, lines and mandatory audit records must commit atomically.
 
+#### Phase 7.3 supplier delivery confirmation persistence
+
+Each [supplier confirmation](database-er-diagram.md#phase-73-supplier-confirmation-evidence) records one statement for one order line in one supplier document revision. The entity derives the order and supplier from the line and validates the simulation context. It uses the snapshot unit. The shared exact quantity check rejects rounding. Only delivery claims allow zero.
+
+A claim of 1,000 units alongside a valid receipt of 700 leaves warehouse evidence at 700. Repeated statements, commitments and corrections never accumulate into warehouse quantities. Saving evidence has no effect on orders, incident conclusions or invoice decisions.
+
+The constructor accepts an offset-aware promise, converts it to UTC and requires millisecond precision. Historical commitments are allowed. Ingestion must explicitly resolve missing or ambiguous source timezones without consulting the JVM default. Both promise and recording fields use direct JDBC local date-time mapping.
+
+Statements are immutable in Hibernate. A correction explicitly links a new record to an existing lower revision with the same exact supplier document reference, type, supplier, order, line and simulation context. This backward-only construction prevents cycles and self-links through the entity API. No link is inferred from quantities or timestamps. The repository returns histories in recording-time and ID order without aggregation.
+
+Future authorized, audited ingestion must distinguish identical re-imports, conflicting payloads under a matching identity, separate evidence and explicit corrections. Compare original references and evidence content even where case or accent differences collide under MySQL collation. Send ambiguous cases for manual review. Recheck predecessor history, simulation and revision consistency transactionally, handle concurrent uniqueness conflicts and reject cycles. Database uniqueness prevents duplicate keys and branching. Direct SQL writers could bypass application immutability and cross-row checks. No ingestion workflow is exposed in Phase 7.3.
+
 #### Procurement workflow responsibilities
 
 - Own structured purchase orders, line items, supplier confirmations, GRNs, invoices, production requirements, and their source/status metadata for the MVP.

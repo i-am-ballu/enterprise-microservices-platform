@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.sql.ResultSet;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Map;
 import java.util.TimeZone;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,18 +41,22 @@ class MasterTimestampTest {
                 .applySetting("hibernate.dialect", MySQLDialect.class.getName())
                 .applySetting("hibernate.jdbc.time_zone", "UTC")
                 .build()) {
-            var metadata = new MetadataSources(registry)
-                    .addAnnotatedClass(Supplier.class).addAnnotatedClass(Product.class)
-                    .addAnnotatedClass(PurchaseOrder.class).buildMetadata();
+            var fields = Map.of(
+                    Supplier.class, new String[]{"createdAt", "updatedAt"},
+                    Product.class, new String[]{"createdAt", "updatedAt"},
+                    PurchaseOrder.class, new String[]{"createdAt"},
+                    SupplierConfirmation.class, new String[]{"recordedAt", "promisedAt"});
+            var sources = new MetadataSources(registry).addAnnotatedClass(PurchaseOrderLine.class);
+            fields.keySet().forEach(sources::addAnnotatedClass);
+            var metadata = sources.buildMetadata();
             var options = mock(WrapperOptions.class);
             when(options.getJdbcTimeZone()).thenReturn(TimeZone.getTimeZone("UTC"));
             var row = mock(ResultSet.class);
             var stored = LocalDateTime.parse("2026-12-27T12:36:36.418");
             when(row.getObject(1, LocalDateTime.class)).thenReturn(stored);
-            for (var entity : metadata.getEntityBindings()) {
-                String[] fields = entity.getMappedClass() == PurchaseOrder.class
-                        ? new String[]{"createdAt"} : new String[]{"createdAt", "updatedAt"};
-                for (String field : fields) {
+            for (var entry : fields.entrySet()) {
+                var entity = metadata.getEntityBinding(entry.getKey().getName());
+                for (String field : entry.getValue()) {
                     var type = (BasicType<?>) entity.getProperty(field).getType();
                     Object value = type.getJdbcValueExtractor().extract(row, 1, options);
                     assertThat(value).as("%s.%s", entity.getEntityName(), field).isEqualTo(stored);
