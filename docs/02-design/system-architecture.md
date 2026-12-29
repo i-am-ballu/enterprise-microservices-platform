@@ -275,6 +275,14 @@ Before operational creation or mutation, approve and enforce business identity, 
 - Accept audit calls through a service interface from modules; callers must not write audit storage directly.
 - Protect audit records from ordinary business updates and avoid logging secrets, JWTs, or unnecessary document contents.
 
+#### Phase 7.8 mandatory recording
+
+[Phase 7.8 acceptance](phase-7-8-acceptance.md) confirmed V12 on both databases. A separate disposable MySQL rehearsal verified physical commit, independent readback, rollback after audit flush and protection of both referenced parents.
+
+The owning module verifies the authenticated actor or trusted system origin, permission, target existence, case association and simulation context. It performs its change and invokes the injected `com.resolveai.audit.AuditRecorder` before committing the same writable transaction. `recordMandatory` uses Spring MANDATORY propagation, persists a fresh SUCCESS event and flushes the shared persistence context. Its returned ID is provisional until the owner commits. Validation and persistence errors must propagate. A separate transaction for mandatory success would break atomicity.
+
+Only Audit Management accesses its internal repository. It supports bounded ordered reads and appends. This release wires no business commands or endpoints. Denial and failure storage codes are reserved for later workflows. The absence of an event-level simulation field requires independently traceable source context. See the [recording contract and verification](audit-management.md) and [V12 physical model](database-er-diagram.md#phase-78-audit-persistence).
+
 ## 4. Module communication
 
 - REST controllers translate HTTP requests to a module's application service; controllers do not contain domain decisions.

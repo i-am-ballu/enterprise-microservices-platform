@@ -91,6 +91,29 @@ GRN correction and conflict-resolution outcomes are recorded through immutable s
 |---|---|---|
 | `audit_event` | `audit_event_id` PK; `business_case_id` FK -> `business_case` (nullable for non-case event); `actor_type`; `actor_user_id` FK -> `app_user` (nullable for system actor); `action_type`; `entity_type`; `entity_id`; `occurred_at`; `outcome`; `correlation_id`; `source_reference` (nullable); `details` (nullable) | Append-oriented record of material actions, decisions, AI result references, GRN correction/conflict decisions, coordination, verification, and recovery. Audit Management never updates business-owned tables. Historical user references remain valid because users are deactivated, not deleted. |
 
+#### Phase 7.8 audit persistence
+
+[V12](../../backend/resolveai-api/src/main/resources/db/migration/V12__create_audit_event_table.sql) adds one InnoDB table, `audit_event`, with utf8mb4_0900_ai_ci. Development and isolated MySQL [verification](phase-7-8-acceptance.md) confirmed 18 tables including Flyway history, 27 foreign keys and 80 enforced checks. V12 adds no data.
+
+| Column | MySQL type | Null or generated behavior |
+|---|---|---|
+| audit_event_id | BIGINT UNSIGNED | PK AUTO_INCREMENT |
+| business_case_id | BIGINT UNSIGNED | NULL allowed |
+| actor_type | VARCHAR(20) | Required |
+| actor_user_id | BIGINT UNSIGNED | NULL only for SYSTEM |
+| action_type | VARCHAR(80) | Required |
+| entity_type | VARCHAR(64) | Required |
+| entity_id | BIGINT UNSIGNED | Required, positive logical target |
+| occurred_at | DATETIME(3) | Required, DEFAULT CURRENT_TIMESTAMP(3) in UTC sessions |
+| outcome | VARCHAR(20) | Required |
+| correlation_id | VARCHAR(64) | Required, non-unique |
+| source_reference | VARCHAR(255) | NULL allowed |
+| details | TEXT | NULL allowed |
+
+The two nullable FKs are `fk_audit_event_case` to `business_case(business_case_id)` and `fk_audit_event_actor` to `app_user(user_id)`, both RESTRICT on update and delete. Their respective indexes start with `business_case_id` and `actor_user_id`. The other two start with `(entity_type, entity_id)` and `correlation_id`. All four end with the two required columns `(occurred_at, audit_event_id)`. No nullable suffix is added to either FK index.
+
+Eleven checks cover three positive reference IDs when present, exact USER/SYSTEM and SUCCESS/DENIED/FAILURE codes, actor consistency and five nonempty fields after SQL TRIM (action, entity type, correlation, optional source and optional details). The Java contract further controls vocabulary and canonical correlation UUIDs. A typed logical target has no polymorphic FK. The business owner verifies existence and scope. See [audit recording and verification](audit-management.md).
+
 ## Primary and foreign key definitions
 
 - Every entity has a surrogate PK as listed. `user_role` and `finding_evidence_reference` use composite PKs to prevent duplicate associations.
@@ -411,7 +434,7 @@ erDiagram
         string actor_type
         string action_type
         string entity_type
-        string entity_id
+        bigint entity_id
         datetime occurred_at
         string outcome
         string correlation_id
