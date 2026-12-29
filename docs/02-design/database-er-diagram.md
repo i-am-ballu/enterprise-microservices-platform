@@ -60,6 +60,8 @@ GRN correction and conflict-resolution outcomes are recorded through immutable s
 
 ### Evidence Management
 
+[V13 deployment](phase-7-9-acceptance.md) on both databases added only the nine-column [evidence reference](evidence-management.md). All columns are required. Its generated ID is the only unique key. Two secondary indexes support incident history and typed source history. Eight checks enforce structural constraints. The only physical parent is `delivery_incident`, with RESTRICT on update and delete. The Business Case is reached through that incident. The finding association below remains logical until investigation findings exist.
+
 | Entity | Attributes | Purpose and constraints |
 |---|---|---|
 | `evidence_reference` | `evidence_reference_id` PK; `delivery_incident_id` FK -> `delivery_incident`; `source_type`; `source_record_id`; `evidence_role`; `observed_at`; `source_label`; `is_simulated`; `validity_state` | Source-linked evidence pointer/snapshot metadata. `source_record_id` is a typed logical reference because source tables belong to different modules. Evidence meaning and validity are explicit; supplier confirmations and dispatch claims never prove receipt. |

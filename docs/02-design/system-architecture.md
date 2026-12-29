@@ -202,6 +202,8 @@ In the simulated 1,000-unit order, claim and invoice scenario, a 700-unit receip
 
 ### Evidence Management
 
+[Phase 7.9 acceptance](phase-7-9-acceptance.md) confirmed [internal observation persistence](evidence-management.md) at V13 on both databases. The package-private repository appends within an existing writable transaction and returns bounded history. Incident Management will orchestrate operational association through explicit interfaces. The following service responsibilities remain future work.
+
 - Build traceable evidence sets from procurement records and other available structured evidence.
 - Retain references to source record IDs, source type, timestamps, and whether information is simulated.
 - Distinguish what each record supports: PO ordered quantity, supplier confirmation/dispatch claims, valid GRNs as warehouse receipt, invoice requested payment, and production requirement.
