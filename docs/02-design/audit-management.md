@@ -26,7 +26,7 @@ The offline run passed 351/351 including 41 event, 3 service, 4 proxy and 2 time
 
 The standard suite passed 608/608 (351 independent and 257 database-backed). The 48 audit integration cases passed under both Asia/Kolkata and UTC, including 9 repository, 34 integrity and 5 transaction cases. The isolated database retained three roles, zero transactional fixtures and no invalid relationships.
 
-Five separate diagnostics and one successful V12 physical rehearsal bring the currently executable inventory to 614/614. The historical V11 rehearsal adds 11 distinct cases for 625/625 across milestones. Timezone repeats and manual checks are excluded. Both disposable environments have been retired.
+At Phase 7.8, five separate diagnostics and one successful V12 physical rehearsal brought the verified inventory for that release to 614/614. The historical V11 rehearsal adds 11 distinct cases for 625/625 across milestones. Timezone repeats and manual checks are excluded. Both disposable environments have been retired.
 
 ## Repeat verification on the isolated V12 database
 
@@ -86,3 +86,9 @@ V12_DISPOSABLE_AUTHORIZED=YES V12_PROBE_PASSWORD="$probe" \
   ./mvnw -o -Dtest=DisposableAuditCommitIT test
 unset probe
 ```
+
+## Warehouse review integration
+
+The [Procurement recorder](warehouse-receipt-review.md) uses RECEIPT_CONFLICT_REVIEWED on GOODS_RECEIPT_NOTE and the typed source WAREHOUSE_RECEIPT_REVIEW followed by a colon and the decision ID. V12 permits this bounded reference without a schema change. The same writable transaction flushes both records. Authorized replay emits no additional success event. Audit failure aborts the owner transaction.
+
+[Phase 7.10 physical acceptance](phase-7-10-acceptance.md) verified one successful event per service-created review, no second event on replay and rollback of both writes after a late business failure. The authenticated reviewer is the USER actor. The audit correlation UUID is independent of the review request UUID. A recorded rejection of a correction is a successful decision. Denied and failed attempts have no independent durable recorder. The four direct JDBC fixtures deliberately bypassed the service and had no audit rows. The database alone cannot enforce this application-level pairing.

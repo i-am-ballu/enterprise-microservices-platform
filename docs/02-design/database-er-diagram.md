@@ -2,6 +2,8 @@
 
 ## Purpose and scope
 
+[Phase 7.10 acceptance](phase-7-10-acceptance.md) establishes the current physical baseline on development and isolated MySQL 26.7.0. V1–V14 provide 19 application tables plus Flyway history, 32 foreign keys and 100 enforced checks. Counts in earlier phases describe those releases. The logical diagram also includes future entities.
+
 This is a logical data model for the ResolveAI procurement-resolution MVP. Flyway migrations define the implemented physical schema. The Phase 7.1 master, Phase 7.2 order, Phase 7.3 supplier confirmation, Phase 7.4 GRN, Phase 7.5 invoice and Phase 7.6 inventory and demand definitions below are approved. The confirmed stack is MySQL with Java 21, Spring Boot, Spring Data JPA, and Hibernate in one Modular Monolith.
 
 The model covers structured procurement evidence, delivery-incident investigation, deterministic impact, invoice review, scoped human authorization, simulated coordination, resolution verification, and audit history. It does not define SQL, Java entities, migrations, multi-tenancy, real ERP integration, document extraction, or payment execution.
@@ -30,13 +32,14 @@ Each module owns its tables and repositories. Cross-module reads and requested c
 | `purchase_order_line` | `po_line_id` PK; `purchase_order_id` FK -> `purchase_order`; `line_number`; `product_id` FK -> `product`; `product_code`; `description`; `ordered_quantity`; `unit_of_measure` | Preserve product code, description and unit as immutable order-time snapshots. Unique (`purchase_order_id`, `line_number`) and candidate key (`po_line_id`, `purchase_order_id`) support composite consistency FKs. |
 | `supplier_confirmation` | `confirmation_id` PK, `purchase_order_id`, `supplier_id`, `po_line_id`, `supplier_reference`, `document_revision`, `confirmation_type`, `confirmed_quantity`, `promised_at` (nullable), `recorded_at`, `is_simulated`, `source_reference`, `supersedes_confirmation_id` (nullable) | One immutable supplier statement per document revision and PO line. See Phase 7.3 for composite keys. Never counts as warehouse receipt. |
 | `goods_receipt_note` | `grn_id` PK; `supplier_id` FK -> `supplier`; `purchase_order_id` FK -> `purchase_order`; `source_grn_number` (mandatory); `document_revision` (mandatory); `receipt_date`; `document_status`; `supersedes_grn_id` FK -> `goods_receipt_note` (nullable); `duplicate_of_grn_id` FK -> `goods_receipt_note` (nullable); `is_simulated`; `source_reference`; `recorded_at`; `recorded_by_user_id` FK -> `app_user` | Immutable GRN document header, one row per source document revision. Preserve the original supplier GRN number. A corrected document may reuse that number when the supplier does so; a new `document_revision` and `grn_id` distinguish it. Unique (`supplier_id`, `source_grn_number`, `document_revision`) preserves supplier-scoped identity and immutable history. Re-import of the same tuple is idempotently mapped to the existing row. A distinct duplicate may point to its canonical GRN and is never countable. |
+| `warehouse_receipt_review` | `receipt_review_id` PK, `grn_id` FK, optional `related_grn_id` and `evidence_reference_id` FKs, `reviewed_by_user_id` FK, `review_revision`, `review_outcome`, `reason_code`, `request_id`, `reviewed_at`, `is_simulated` | [V14 decision history](#phase-710-warehouse-receipt-review-v14) for one GRN revision. |
 | `goods_receipt_line` | `grn_line_id` PK; (`grn_id`, `purchase_order_id`) composite FK -> `goods_receipt_note`; (`po_line_id`, `purchase_order_id`) composite FK -> `purchase_order_line`; `received_quantity`; `line_status`; `source_line_reference` (nullable) | One or more product/PO-line receipt entries per GRN document. Composite FKs ensure the line's PO line belongs to the same PO as its GRN header. Receipt quantity is stored at line level. Source lines remain immutable. |
 | `procurement_invoice` | `procurement_invoice_id` PK; `supplier_invoice_number`; (`purchase_order_id`, `supplier_id`) composite FK -> `purchase_order`; `invoice_date`; `invoice_amount` (nullable); `currency_code` (nullable); `source_reference`; `is_simulated`; `recorded_at` | Supplier's source request for payment. This is separate from the Invoice Review aggregate and has no review status. Candidate key (`procurement_invoice_id`, `purchase_order_id`) supports invoice-line consistency. |
 | `procurement_invoice_line` | `procurement_invoice_line_id` PK; (`procurement_invoice_id`, `purchase_order_id`) composite FK -> `procurement_invoice`; (`po_line_id`, `purchase_order_id`) composite FK -> `purchase_order_line`; `invoiced_quantity`; `unit_price` (nullable); `line_amount` (nullable) | Invoice quantities by PO line. Composite FKs ensure the referenced PO line belongs to the same PO as the invoice header. |
 | `inventory_snapshot` | `inventory_snapshot_id` PK, `product_id` FK -> `product`, `usable_quantity`, `unit_of_measure`, `snapshot_at`, `recorded_at`, `source_reference`, `is_simulated` | Inclusive production-eligible stock at observation time. |
 | `production_requirement` | `production_requirement_id` PK; `po_line_id` FK -> `purchase_order_line`; `required_quantity`; `required_by`; `recorded_at`; `source_reference`; `is_simulated` | Production demand for deterministic impact analysis. The MVP does not assume missing inventory or inbound-supply data. |
 
-GRN correction and conflict-resolution outcomes are recorded through immutable source records plus source-linked evidence status and audit events. Unresolved conflicts remain excluded from receipt aggregation; a Warehouse Manager's resolution decision and source references are retained in the audit timeline. No silent update or deletion of a GRN source record is permitted.
+GRN corrections preserve original source revisions. V14 records a Warehouse Manager’s decision and a corresponding audit event in one transaction. Evidence validity and source status remain independent. Future aggregation must hold unresolved documents for assessment without treating uncertainty as zero physical receipt.
 
 ### Incident Management
 
@@ -364,6 +367,19 @@ erDiagram
         decimal confidence
         datetime created_at
     }
+    WAREHOUSE_RECEIPT_REVIEW {
+        bigint receipt_review_id PK
+        bigint grn_id FK
+        bigint related_grn_id FK
+        bigint evidence_reference_id FK
+        bigint reviewed_by_user_id FK
+        int review_revision
+        varchar review_outcome
+        varchar reason_code
+        char request_id UK
+        datetime reviewed_at
+        boolean is_simulated
+    }
     EVIDENCE_REFERENCE {
         bigint evidence_reference_id PK
         bigint delivery_incident_id FK
@@ -462,6 +478,10 @@ erDiagram
     GOODS_RECEIPT_NOTE o|--o| GOODS_RECEIPT_NOTE : newer_supersedes_previous
     GOODS_RECEIPT_NOTE |o--o{ GOODS_RECEIPT_NOTE : canonical_for_duplicates
     APP_USER ||--o{ GOODS_RECEIPT_NOTE : records
+    GOODS_RECEIPT_NOTE ||--o{ WAREHOUSE_RECEIPT_REVIEW : assessed_in
+    GOODS_RECEIPT_NOTE o|--o{ WAREHOUSE_RECEIPT_REVIEW : related_document
+    EVIDENCE_REFERENCE o|--o{ WAREHOUSE_RECEIPT_REVIEW : optional_context
+    APP_USER ||--o{ WAREHOUSE_RECEIPT_REVIEW : reviews
     SUPPLIER ||--o{ PROCUREMENT_INVOICE : issues
     PURCHASE_ORDER ||--o{ PROCUREMENT_INVOICE : referenced_by
     PROCUREMENT_INVOICE ||--|{ PROCUREMENT_INVOICE_LINE : contains
@@ -614,10 +634,30 @@ V11 replaces `idx_delivery_incident_order_scope` with `idx_delivery_incident_ord
 
 ## Open design questions
 
-1. What MySQL version, exact key types, generated-key strategy, collation, timestamp/time-zone conventions, migration tooling, and transaction isolation should be selected?
+1. Which database versions beyond the verified MySQL 26.7.0 environment will be supported? See the phase-specific physical definitions and migration history for the implemented conventions.
 2. Should a Business Case issue belong to exactly one Business Case (as modeled), or may an issue be linked to multiple cases later?
 3. Should `source_type` plus `source_record_id` remain service-validated logical references, or is stronger source-reference integrity required for the MVP?
 4. What retention and access rules apply to audit events and immutable procurement source records?
 5. Which stable source identity, revision and allocation rules will distinguish independent demand from corrections to immutable production observations?
 6. Which authorized review process will establish an explicit `document_revision` if the supplier omits it? The identity and idempotency rule must still distinguish a true correction from a repeated import.
 
+
+## Phase 7.10 Warehouse receipt review (V14)
+
+One goods_receipt_note has zero or more warehouse_receipt_review decisions. Each decision has one reviewer (app_user), optionally another GRN and optionally an evidence_reference. All four single-column keys restrict both update and delete. The optional observation indirectly identifies an incident. Operational linking remains disabled.
+
+| Column | MySQL type | Contract |
+|---|---|---|
+| receipt_review_id | BIGINT UNSIGNED | Generated PK |
+| grn_id | BIGINT UNSIGNED | Required GRN |
+| related_grn_id | BIGINT UNSIGNED | Nullable distinct GRN |
+| evidence_reference_id | BIGINT UNSIGNED | Nullable observation |
+| reviewed_by_user_id | BIGINT UNSIGNED | Required reviewer |
+| review_revision | INT | Positive per-document sequence |
+| review_outcome | VARCHAR(40) | Required exact code |
+| reason_code | VARCHAR(50) | Required compatible code |
+| request_id | CHAR(36) ASCII ascii_bin | Required canonical lowercase non-nil UUID |
+| reviewed_at | DATETIME(3) | Required UTC CURRENT_TIMESTAMP(3) |
+| is_simulated | BOOLEAN | Required source context |
+
+Unique (grn_id, review_revision) and (request_id). Secondary indexes (related_grn_id), (evidence_reference_id), (reviewed_by_user_id, reviewed_at, receipt_review_id). No unrelated nullable suffix supports a parent FK. Twelve checks cover four positive references, revision, distinct documents, outcome, reason, pairing, related scope, boolean and UUID. See [decision rules](warehouse-receipt-review.md). The [V14 migration](../../backend/resolveai-api/src/main/resources/db/migration/V14__create_warehouse_receipt_review_table.sql) added this table without seed rows. Both databases passed verification with 20 tables including Flyway history, 32 FKs and 100 enforced checks.

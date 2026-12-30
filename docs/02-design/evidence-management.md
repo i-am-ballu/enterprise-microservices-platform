@@ -1,6 +1,6 @@
 # Phase 7.9 — Evidence Management persistence
 
-[V13](../../backend/resolveai-api/src/main/resources/db/migration/V13__create_evidence_reference_table.sql) passed isolated and development verification on MySQL 26.7.0. Both databases have 19 tables including Flyway history, 28 foreign keys and 88 enforced checks. V13 added no seed rows. See [Phase 7.9 acceptance](phase-7-9-acceptance.md) for the test inventory, deployment and preservation evidence.
+[V13](../../backend/resolveai-api/src/main/resources/db/migration/V13__create_evidence_reference_table.sql) passed isolated and development verification on MySQL 26.7.0. At V13 both databases had 19 tables including Flyway history, 28 foreign keys and 88 enforced checks. V13 added no seed rows. See [Phase 7.9 acceptance](phase-7-9-acceptance.md) for the test inventory, deployment and preservation evidence.
 
 ## Observation contract
 
@@ -35,3 +35,7 @@ There is no operational writer, reader API, automatic incident resolution, appro
 ## Verification boundary
 
 The isolated tests exercised invalid incident inserts and updates, restrictive parent key updates, transaction rollback and timestamp readback. The FK declares DELETE RESTRICT. No physical evidence-parent delete was attempted. For synthetic identifier probes, keep the entire UNION dataset in utf8mb4, including control characters built with `CHAR(... USING utf8mb4)`. See the [probe investigation](phase-7-9-acceptance.md#sql-compatibility-investigation).
+
+## Warehouse review boundary
+
+[V14](phase-7-10-acceptance.md) added an optional restrictive FK from a [warehouse review](warehouse-receipt-review.md) to an observation. The recorder rejects non-null associations pending trusted orchestration validating incident scope, underlying GRN revision, evidence meaning and simulation provenance. Pre-incident review requires no observation. No validity is overwritten or inferred from the decision. A direct JDBC fixture demonstrated that a referenced observation cannot be deleted. No operational review command creates this link. Source existence, revision, scope and trusted provenance still need an owning workflow. A reference does not freeze the source payload.
