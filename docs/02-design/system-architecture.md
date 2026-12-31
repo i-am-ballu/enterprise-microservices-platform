@@ -404,3 +404,7 @@ The recorder locks GRN rows in ID order, checks active IAM membership under a sh
 Procurement derives [per-line received quantities](grn-validity-and-aggregation.md) from complete order evidence in a repeatable-read snapshot. Audit Management corroborates successful review attribution through a narrow read interface. A confirmed subtotal cannot authorize an operational decision. Durable conflict handling, trusted ingestion and an authorized workflow remain prerequisites for operational use. V14 remains the physical baseline.
 
 [Development acceptance](phase-7-11-acceptance.md) verified the application-only replacement with V14 unchanged. The startup override disabled Flyway after verifying migration history. Future launches must explicitly choose their migration policy. The internal calculation introduced no controller or Angular integration.
+
+## Phase 7.12 procurement discrepancy detection
+
+Incident Management derives [independent receipt, claim and promise assessments](procurement-discrepancy-detection.md) through a Procurement-owned read interface. One repeatable-read transaction covers the complete order and supplier history. Detection has no incident lifecycle side effects, public endpoint or Angular integration. The schema remains at V14.
