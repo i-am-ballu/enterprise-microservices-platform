@@ -39,3 +39,7 @@ The isolated tests exercised invalid incident inserts and updates, restrictive p
 ## Warehouse review boundary
 
 [V14](phase-7-10-acceptance.md) added an optional restrictive FK from a [warehouse review](warehouse-receipt-review.md) to an observation. The recorder rejects non-null associations pending trusted orchestration validating incident scope, underlying GRN revision, evidence meaning and simulation provenance. Pre-incident review requires no observation. No validity is overwritten or inferred from the decision. A direct JDBC fixture demonstrated that a referenced observation cannot be deleted. No operational review command creates this link. Source existence, revision, scope and trusted provenance still need an owning workflow. A reference does not freeze the source payload.
+
+## Receipt assessment boundary
+
+The [Phase 7.11 Procurement calculation](grn-validity-and-aggregation.md) leaves observations and validity classifications untouched. It neither infers eligibility from an evidence reference nor establishes current incident validity. Operational evidence-linked reviews still require trusted scope validation.

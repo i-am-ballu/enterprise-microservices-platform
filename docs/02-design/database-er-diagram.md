@@ -39,7 +39,7 @@ Each module owns its tables and repositories. Cross-module reads and requested c
 | `inventory_snapshot` | `inventory_snapshot_id` PK, `product_id` FK -> `product`, `usable_quantity`, `unit_of_measure`, `snapshot_at`, `recorded_at`, `source_reference`, `is_simulated` | Inclusive production-eligible stock at observation time. |
 | `production_requirement` | `production_requirement_id` PK; `po_line_id` FK -> `purchase_order_line`; `required_quantity`; `required_by`; `recorded_at`; `source_reference`; `is_simulated` | Production demand for deterministic impact analysis. The MVP does not assume missing inventory or inbound-supply data. |
 
-GRN corrections preserve original source revisions. V14 records a Warehouse Manager’s decision and a corresponding audit event in one transaction. Evidence validity and source status remain independent. Future aggregation must hold unresolved documents for assessment without treating uncertainty as zero physical receipt.
+GRN corrections preserve original source revisions. V14 records a Warehouse Manager’s decision and a corresponding audit event in one transaction. Evidence validity and source status remain independent. The [Phase 7.11 derived assessment](grn-validity-and-aggregation.md) uses V14 without new tables and holds unresolved documents for review without treating uncertainty as zero physical receipt.
 
 ### Incident Management
 

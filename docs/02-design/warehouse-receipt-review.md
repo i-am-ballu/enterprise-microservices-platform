@@ -19,7 +19,7 @@ SQL enforces the pairings and presence rules, unique requests and revisions, can
 
 The recorder requires the same supplier, order and simulation context. A standalone ACCEPTED or POSTED source can be confirmed. A subsequently discovered duplicate may point to an original without changing the GRN. Never count a duplicate independently. A replacement must match the actual whole-document supersession, including a higher same-number revision. Confirming a replacement cannot make a cancellation or reversal countable. A REJECTED attempt carries no source successor link and never invalidates its original.
 
-Only simple direct relationships are supported for affirmative decisions. Reject chains, canonical retargeting, duplicate reversal and conflicting successor relationships. Uncertain observations can retain a related document without asserting an effective edge. This limited policy does not validate arbitrary graphs. Hold the complete document in uncertainty for material ambiguity, including ambiguous individual lines. Neither the absence of review nor an affirmative decision proves complete assessment. Conflict detection, durable queues, individual-line review, complete graph analysis and eligibility remain deferred.
+Only simple direct relationships are supported for affirmative decisions. Reject chains, canonical retargeting, duplicate reversal and conflicting successor relationships. Uncertain observations can retain a related document without asserting an effective edge. This limited policy does not validate arbitrary graphs. Hold the complete document in uncertainty for material ambiguity, including ambiguous individual lines. Neither the absence of review nor an affirmative decision proves complete assessment. Durable conflict handling, individual-line review and arbitrary graph resolution remain deferred.
 
 ## Authorization and atomicity
 
@@ -59,3 +59,7 @@ In the successful cross-GRN run, both reported thread IDs mapped to the waiter. 
 `DisposableWarehouseReviewIT` is opt-in and requires a separately authorized fresh empty disposable MySQL instance. The harness checks each connection’s schema, account, UUID, loopback port, version, UTC and FK settings. A restricted probe performs migration and fixture operations. A separately authorized private administrator socket runs fixed read-only observation SQL outside business transactions. Never give the probe global administrative privileges or run the suite against an existing application schema.
 
 The diagnostic IT retains the retired investigation instance’s identity guard. It is historical and cannot be used as a general-purpose runner. All V14 disposable instances have been retired. No credentials, server storage or private logs are required to read this record.
+
+## Phase 7.11 read boundary
+
+The [Procurement assessment](grn-validity-and-aggregation.md) checks all revisions and receipt relationships before using the highest consistent revision. Unsupported or contradictory evidence prevents authoritative aggregation. The recorder and its mandatory audit transaction are unchanged.

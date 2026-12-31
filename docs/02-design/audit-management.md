@@ -92,3 +92,7 @@ unset probe
 The [Procurement recorder](warehouse-receipt-review.md) uses RECEIPT_CONFLICT_REVIEWED on GOODS_RECEIPT_NOTE and the typed source WAREHOUSE_RECEIPT_REVIEW followed by a colon and the decision ID. V12 permits this bounded reference without a schema change. The same writable transaction flushes both records. Authorized replay emits no additional success event. Audit failure aborts the owner transaction.
 
 [Phase 7.10 physical acceptance](phase-7-10-acceptance.md) verified one successful event per service-created review, no second event on replay and rollback of both writes after a late business failure. The authenticated reviewer is the USER actor. The audit correlation UUID is independent of the review request UUID. A recorded rejection of a correction is a successful decision. Denied and failed attempts have no independent durable recorder. The four direct JDBC fixtures deliberately bypassed the service and had no audit rows. The database alone cannot enforce this application-level pairing.
+
+## Phase 7.11 receipt review corroboration
+
+The internal [GRN assessment](grn-validity-and-aggregation.md) asks Audit Management to corroborate review IDs in batches of up to 256. The lookup matches the typed source, successful review action, GRN subject and user actor in the caller's snapshot. A missing, mismatched or nonunique successful match prevents reliance on that history. The lookup returns matching attributions only and writes no event. It cannot prove historical permissions or protect against privileged modification.
