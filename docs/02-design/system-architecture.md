@@ -408,3 +408,7 @@ Procurement derives [per-line received quantities](grn-validity-and-aggregation.
 ## Phase 7.12 procurement discrepancy detection
 
 Incident Management derives [independent receipt, claim and promise assessments](procurement-discrepancy-detection.md) through a Procurement-owned read interface. One repeatable-read transaction covers the complete order and supplier history. Detection has no incident lifecycle side effects, public endpoint or Angular integration. The schema remains at V14.
+
+## Phase 7.13 internal incident creation
+
+An active Procurement Executive may initiate [audited partial-delivery creation](audited-delivery-incident-creation.md) under current IAM and warehouse independence checks. Incident Management owns a fresh transaction. Procurement serializes source reads, Evidence Management correlates scoped observations and Audit Management records three mandatory events. Existing V14 persistence remains unchanged. No public endpoint or automatic lifecycle transition is introduced.

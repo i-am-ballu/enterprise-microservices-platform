@@ -43,3 +43,7 @@ The isolated tests exercised invalid incident inserts and updates, restrictive p
 ## Receipt assessment boundary
 
 The [Phase 7.11 Procurement calculation](grn-validity-and-aggregation.md) leaves observations and validity classifications untouched. It neither infers eligibility from an evidence reference nor establishes current incident validity. Operational evidence-linked reviews still require trusted scope validation.
+
+## Phase 7.13 delivery creation
+
+[Incident creation](audited-delivery-incident-creation.md) now uses an internal mandatory writer for Procurement-validated PO, line, claim and contributing receipt observations. The historical Phase 7.9 persistence-only boundary above remains applicable to other workflows. Correlation is atomic with creation and audit. Source IDs preserve membership without copying payloads or granting access to unrelated evidence.

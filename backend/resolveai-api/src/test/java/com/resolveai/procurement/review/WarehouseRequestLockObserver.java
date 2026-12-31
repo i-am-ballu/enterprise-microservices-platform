@@ -173,6 +173,8 @@ final class WarehouseRequestLockObserver implements AutoCloseable {
 
     enum Scope {
         GRN("goods_receipt_note", "PRIMARY"),
+        INCIDENT_HEADER("goods_receipt_note", "idx_grn_order_supplier"),
+        MEMBERSHIP("user_role", "PRIMARY"),
         REQUEST("warehouse_receipt_review", "uq_receipt_review_request");
 
         final String table;

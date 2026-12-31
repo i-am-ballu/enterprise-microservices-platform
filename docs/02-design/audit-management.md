@@ -96,3 +96,7 @@ The [Procurement recorder](warehouse-receipt-review.md) uses RECEIPT_CONFLICT_RE
 ## Phase 7.11 receipt review corroboration
 
 The internal [GRN assessment](grn-validity-and-aggregation.md) asks Audit Management to corroborate review IDs in batches of up to 256. The lookup matches the typed source, successful review action, GRN subject and user actor in the caller's snapshot. A missing, mismatched or nonunique successful match prevents reliance on that history. The lookup returns matching attributions only and writes no event. It cannot prove historical permissions or protect against privileged modification.
+
+## Phase 7.13 creation correlation
+
+The internal [creation command](audited-delivery-incident-creation.md) adds INCIDENT_EVIDENCE_CORRELATED with DELIVERY_INCIDENT as subject. A single USER and server correlation UUID bind it to BUSINESS_CASE_CREATED and DELIVERY_INCIDENT_CREATED. The workflow checks the complete triple before commit and on replay. No V12 change is needed.
