@@ -234,6 +234,13 @@ Before operational creation or mutation, approve and enforce business identity, 
 
 ### Business Impact Analysis
 
+[Phase 7.14](business-impact-analysis.md) implements the internal read-only assessment for
+audited partial-delivery incidents. Incident Management checks creator authority and
+correlates historical evidence with current Procurement observations. Business Impact
+Analysis keeps the operational status uncertain without verified completeness. Only
+the separate simulation can quantify a conditional shortage. Persistent history and
+operational inbound completeness remain deferred.
+
 - Calculate ordered, received, missing, invoice, and production quantities with deterministic Java logic.
 - Calculate potential shortage only from adequate inventory and inbound-supply data. For the demo, 900 required minus 700 received yields a conditional 200-unit shortage only under the explicit assumptions of zero other usable inventory and no other inbound supply. If required inventory information is missing, impact is unknown.
 - Return inputs, calculation, assumptions, and uncertainty so that results can be explained and audited.
