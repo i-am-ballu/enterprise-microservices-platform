@@ -427,3 +427,12 @@ Incident Management derives [independent receipt, claim and promise assessments]
 ## Phase 7.13 internal incident creation
 
 An active Procurement Executive may initiate [audited partial-delivery creation](audited-delivery-incident-creation.md) under current IAM and warehouse independence checks. Incident Management owns a fresh transaction. Procurement serializes source reads, Evidence Management correlates scoped observations and Audit Management records three mandatory events. Existing V14 persistence remains unchanged. No public endpoint or automatic lifecycle transition is introduced.
+
+## Phase 7.16 incident read boundary
+
+The [incident read API](incident-read-api.md) provides creator-filtered summaries
+and authorized projections of evidence, discrepancy, impact, investigation and
+audit data. It preserves the internal calculation and investigation services.
+The HTTP layer uses explicit GET permissions, current-role checks, query-level
+creator filtering and minimized DTOs. A future Angular dashboard can consume
+these contracts. No general case access, write API or AI provider is introduced.

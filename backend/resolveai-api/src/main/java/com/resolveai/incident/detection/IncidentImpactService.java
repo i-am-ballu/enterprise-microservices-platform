@@ -44,10 +44,7 @@ public class IncidentImpactService {
         this.jdbc = jdbc;
     }
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ImpactAssessment assess(long incidentId) {
-        long actor = IncidentCreationPolicy.actor();
-        if (incidentId <= 0) throw new IllegalArgumentException("Positive incident ID required");
+    static void requireReader(long actor, IdentityService identity, JdbcTemplate jdbc) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Missing impact transaction");
         }
@@ -60,6 +57,20 @@ public class IncidentImpactService {
         if (!identity.getRoleCodes(actor).contains(PROCUREMENT_EXECUTIVE)) {
             throw new AccessDeniedException("Active Procurement Executive required");
         }
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ImpactAssessment assess(long incidentId) {
+        return assessPosition(incidentId).impact();
+    }
+
+    record Position(ImpactAssessment impact, ProcurementDiscrepancyAssessment.Result discrepancy) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    Position assessPosition(long incidentId) {
+        long actor = IncidentCreationPolicy.actor();
+        if (incidentId <= 0) throw new IllegalArgumentException("Positive incident ID required");
+        requireReader(actor, identity, jdbc);
         var incident = incidents.findById(incidentId).orElseThrow(() -> new IllegalArgumentException("Unknown incident"));
         var parent = incident.getBusinessCase();
         if (parent.getCreatedByUserId() != actor) throw new AccessDeniedException("Incident creator required");
@@ -81,9 +92,10 @@ public class IncidentImpactService {
         var result = current.lines().getFirst();
         var position = result.source();
         var facts = sources.read(order, position, current.simulated(), current.evaluatedAt());
-        return analysis.evaluate(incidentId, caseId, links, position, current.receiptStatus(),
+        var impact = analysis.evaluate(incidentId, caseId, links, position, current.receiptStatus(),
                 current.documents(), current.receiptReasons(), facts, result.outstanding(),
                 result.findings().contains(ProcurementDiscrepancyAssessment.Finding.PARTIAL_DELIVERY));
+        return new Position(impact, result);
     }
 }
 

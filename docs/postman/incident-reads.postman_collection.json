@@ -1,0 +1,375 @@
+{
+  "info": {
+    "name": "ResolveAI incident reads",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Loopback only. Set incidentId and foreignIncidentId locally. Use Vault entries incident-procurement and incident-other-role for existing access tokens."
+  },
+  "variable": [
+    {
+      "key": "incidentId",
+      "value": ""
+    },
+    {
+      "key": "foreignIncidentId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Owned page",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents?page=0&size=20",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-procurement}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(200));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.items).to.be.an('array');",
+              "  pm.expect(b.hasNext).to.be.a('boolean');",
+              "  pm.expect(b.page).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owned detail",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents/{{incidentId}}",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-procurement}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(200));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.context.incidentId).to.equal(pm.variables.get('incidentId'));",
+              "  pm.expect(b.incident.incidentId).to.equal(pm.variables.get('incidentId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owned /evidence",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents/{{incidentId}}/evidence",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-procurement}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(200));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.context.incidentId).to.equal(pm.variables.get('incidentId'));",
+              "  pm.expect(b.items).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owned /discrepancy",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents/{{incidentId}}/discrepancy",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-procurement}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(200));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.context.incidentId).to.equal(pm.variables.get('incidentId'));",
+              "  pm.expect(b.partialDelivery).to.be.a('boolean');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owned /impact",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents/{{incidentId}}/impact",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-procurement}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(200));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.context.incidentId).to.equal(pm.variables.get('incidentId'));",
+              "  pm.expect(b.operationalStatus).to.be.oneOf(['UNKNOWN','REVIEW_REQUIRED']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owned /investigation",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents/{{incidentId}}/investigation",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-procurement}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(200));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.incidentId).to.equal(pm.variables.get('incidentId'));",
+              "  pm.expect(b.findings).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owned /audit",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents/{{incidentId}}/audit",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-procurement}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(200));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.context.incidentId).to.equal(pm.variables.get('incidentId'));",
+              "  pm.expect(b.items).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anonymous",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(401));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.error).to.equal('UNAUTHORIZED');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Other role",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-other-role}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(403));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.error).to.equal('FORBIDDEN');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Foreign incident",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents/{{foreignIncidentId}}/audit",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-procurement}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(404));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.error).to.equal('INCIDENT_NOT_FOUND');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid page",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8080/api/incidents?size=101",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{vault:incident-procurement}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected status', () => pm.response.to.have.status(400));",
+              "pm.test('Response contract', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.error).to.equal('INVALID_REQUEST');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

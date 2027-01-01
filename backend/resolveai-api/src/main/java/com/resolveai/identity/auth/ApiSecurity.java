@@ -55,6 +55,10 @@ class ApiSecurity {
         cors.setAllowCredentials(false);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/auth/**", cors);
+        var reads = new CorsConfiguration(cors);
+        reads.setAllowedMethods(List.of("GET"));
+        source.registerCorsConfiguration("/api/incidents", reads);
+        source.registerCorsConfiguration("/api/incidents/**", reads);
 
         AuthenticationEntryPoint unauthorized = (request, response, failure) -> {
             response.setHeader("WWW-Authenticate", "Bearer");
@@ -90,6 +94,10 @@ class ApiSecurity {
                         .requestMatchers(login).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/incidents", "/api/incidents/{id}",
+                                "/api/incidents/{id}/evidence", "/api/incidents/{id}/discrepancy",
+                                "/api/incidents/{id}/impact", "/api/incidents/{id}/investigation",
+                                "/api/incidents/{id}/audit").hasRole("PROCUREMENT_EXECUTIVE")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
                 .oauth2ResourceServer(resource -> resource.authenticationEntryPoint(unauthorized)
