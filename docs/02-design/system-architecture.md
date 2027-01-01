@@ -246,7 +246,15 @@ operational inbound completeness remain deferred.
 - Return inputs, calculation, assumptions, and uncertainty so that results can be explained and audited.
 - Do not infer financial losses or commitments from absent data.
 
-### AI Investigation
+### Deterministic investigation
+
+[Phase 7.15](incident-investigation.md) adds an internal evidence-linked explanation
+of the authorized impact snapshot. Incident Management orchestrates the read.
+Investigation distinguishes observed records, current discrepancies, conflicts,
+missing information and conditional estimates. It cannot decide supplier fault,
+close an incident or issue workflow commands.
+
+### AI Investigation (future)
 
 - Assemble an allowed, minimized evidence context through Evidence Management and deterministic impact results.
 - Call OpenAI API to analyze evidence, explain supported findings and uncertainty, and recommend next steps.
