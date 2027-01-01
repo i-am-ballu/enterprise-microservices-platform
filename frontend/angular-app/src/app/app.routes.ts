@@ -15,6 +15,12 @@ export const routes: Routes = [
     loadComponent: () => import('./layout/workspace').then((m) => m.Workspace),
     children: [
       { path: 'dashboard', loadComponent: dashboard, title: 'Dashboard · ResolveAI' },
+      ...['incidents', 'incidents/:id'].map((path) => ({
+        path,
+        canActivate: [roleGuard('PROCUREMENT_EXECUTIVE')],
+        loadComponent: () => import('./features/incidents/incidents').then((m) => m.Incidents),
+        title: 'Incidents · ResolveAI',
+      })),
       ...areas.map((area) => ({
         path: area.path,
         loadComponent: dashboard,

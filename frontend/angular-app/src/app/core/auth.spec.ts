@@ -169,6 +169,7 @@ describe('in-memory authentication', () => {
     const { auth, start, navigate } = setup();
     start().profile.flush(user);
     vi.advanceTimersByTime(1800000);
+    expect(auth.sessionEnded()).toBe(true);
     expect(auth.user()).toBeNull();
     expect(auth.accessToken()).toBeNull();
     expect(navigate).toHaveBeenCalledOnce();

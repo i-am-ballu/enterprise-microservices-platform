@@ -1,4 +1,11 @@
 @if (user(); as account) {
+  @if (
+    !denied() &&
+    account.roles.includes('PROCUREMENT_EXECUTIVE') &&
+    (!area || area.path === 'procurement')
+  ) {
+    <a routerLink="/incidents">View my open incidents →</a>
+  }
   @if (denied()) {
     <p class="eyebrow">Workspace access</p>
     <h1>Access denied</h1>
@@ -12,7 +19,7 @@
       <p>{{ area.scope }}</p>
       <p>{{ area.constraint }}</p>
     </section>
-    <p>This guide describes your role. Operational tools are not available yet.</p>
+    <p>This guide describes your role.</p>
   } @else {
     <p class="eyebrow">Dashboard</p>
     <h1>Welcome, {{ account.displayName }}</h1>

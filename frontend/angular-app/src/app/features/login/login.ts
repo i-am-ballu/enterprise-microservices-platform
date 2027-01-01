@@ -17,6 +17,7 @@ export class Login {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  readonly sessionEnded = this.auth.sessionEnded;
   readonly visible = signal(false);
   readonly loading = signal(false);
   readonly error = signal('');

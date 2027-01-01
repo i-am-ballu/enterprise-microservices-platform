@@ -1,0 +1,125 @@
+:host {
+  display: block;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.bar,
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.bar {
+  margin-bottom: 1rem;
+}
+h1 {
+  font-size: clamp(1.6rem, 4vw, 2.25rem);
+  letter-spacing: -0.03em;
+  margin-top: 0.6rem;
+}
+h2 {
+  font-size: 1.15rem;
+}
+p,
+small {
+  color: var(--muted);
+  display: block;
+  margin: 0.35rem 0;
+}
+button,
+section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(0.9rem, 2vw, 1.45rem);
+}
+section {
+  margin: 1.25rem 0;
+  box-shadow: 0 4px 14px #112e3906;
+  min-width: 0;
+}
+button {
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+a,
+button {
+  color: var(--teal);
+  font-weight: 600;
+}
+.row {
+  text-decoration: none;
+  padding: 1rem 0.5rem;
+  color: var(--ink);
+  font-weight: 400;
+}
+.row:hover,
+button:hover {
+  background: #eef9f7;
+}
+.row + .row,
+article {
+  border-top: 1px solid var(--line);
+}
+.row span:first-child {
+  flex: 1 1 38%;
+}
+.row span:nth-child(2) {
+  flex: 1;
+}
+article {
+  padding: 0.8rem 0;
+  margin-top: 0.7rem;
+}
+.event {
+  border-left: 3px solid var(--teal);
+  padding-left: 1rem;
+}
+b {
+  display: inline-block;
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  padding: 0.24rem 0.6rem;
+  border-radius: 8px;
+  background: #def5ef;
+  color: #08584f;
+  vertical-align: middle;
+  margin: 0.25rem 0;
+}
+.grid,
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+.grid section {
+  margin: 0;
+}
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  margin: 1rem 0;
+}
+.metrics div,
+aside {
+  background: #f1f6f8;
+  padding: 0.8rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+.metrics strong {
+  display: block;
+  font-size: 1.25rem;
+}
+aside {
+  margin-top: 1rem;
+  background: #fff5dd;
+  color: #794607;
+}
+@media (max-width: 700px) {
+  .row {
+    display: grid;
+    gap: 0.4rem;
+  }
+}

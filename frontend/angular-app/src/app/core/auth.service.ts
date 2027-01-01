@@ -24,6 +24,8 @@ export class AuthService {
   readonly user = this.identity.asReadonly();
   readonly authenticated = computed(() => !!this.user());
 
+  private readonly ended = signal(false);
+  readonly sessionEnded = this.ended.asReadonly();
   private token: string | null = null;
   private deadline = 0;
   private timer?: ReturnType<typeof setTimeout>;
@@ -36,6 +38,7 @@ export class AuthService {
   login(credentials: Credentials): Observable<User> {
     return defer(() => {
       if (!this.browser || this.user()) throw new Error('Sign-in unavailable');
+      this.ended.set(false);
       const generation = ++this.generation;
       return this.http.post<LoginResponse>(this.endpoint + '/login', credentials, options).pipe(
         switchMap((response) => {
@@ -93,17 +96,25 @@ export class AuthService {
   }
 
   accessToken(): string | null {
-    if (this.token && Date.now() >= this.deadline) this.logout();
+    if (this.token && Date.now() >= this.deadline) this.expire();
     return this.token;
   }
 
   hasSession(): boolean {
-    if (this.token && Date.now() >= this.deadline) this.reset();
+    if (this.token && Date.now() >= this.deadline) {
+      this.ended.set(true);
+      this.reset();
+    }
     return this.authenticated();
   }
 
   unauthorized(token: string): void {
-    if (token === this.token) this.logout();
+    if (token === this.token) this.expire();
+  }
+
+  private expire(): void {
+    this.ended.set(true);
+    this.logout();
   }
 
   logout(): void {
@@ -120,7 +131,7 @@ export class AuthService {
 
   private scheduleExpiry(): void {
     const remaining = this.deadline - Date.now();
-    if (remaining <= 0) this.logout();
+    if (remaining <= 0) this.expire();
     else this.timer = setTimeout(() => this.scheduleExpiry(), Math.min(remaining, 2147483647));
   }
 

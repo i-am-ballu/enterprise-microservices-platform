@@ -1,0 +1,170 @@
+<div class="bar">
+  <span class="eyebrow">Procurement / My incidents</span
+  ><button (click)="refresh.next()" [disabled]="state()?.kind === 'loading'">↻ Refresh</button>
+</div>
+@if (state(); as s) {
+  @switch (s.kind) {
+    @case ('loading') {
+      <section role="status">Loading incident data…</section>
+    }
+    @case ('error') {
+      <section role="alert">
+        <h2>{{ s.message }}</h2>
+        <a routerLink="/incidents">Back to first page</a>
+      </section>
+    }
+    @case ('list') {
+      @let p = s.data;
+      <h1>Open incidents</h1>
+      <p>Cases you created · Most recently detected first</p>
+      <section>
+        @for (row of p.items; track row.incidentId) {
+          <a
+            class="row"
+            [routerLink]="['/incidents', row.incidentId]"
+            [queryParams]="{ page: p.page }"
+          >
+            <span
+              ><strong>#{{ row.incidentId }} · {{ row.type.replaceAll('_', ' ') }}</strong
+              ><small
+                >PO {{ row.orderId }} · Line {{ row.lineId }} · Case {{ row.caseId }}</small
+              ></span
+            >
+            <span
+              >{{ row.priority }} priority <small>{{ row.detectedAt }}</small></span
+            >
+            <span
+              ><b>{{ row.status }}</b> {{ row.simulated ? 'Simulated' : '' }} →</span
+            >
+          </a>
+        } @empty {
+          <h2>{{ p.page ? 'No incidents on this page' : 'No open incidents' }}</h2>
+          <p>Only eligible cases created by your account appear here.</p>
+        }
+      </section>
+      <nav class="bar" aria-label="Incident pages">
+        @if (p.page) {
+          <a routerLink="/incidents" [queryParams]="{ page: p.page - 1 }">← Previous</a>
+        }
+        <span>Page {{ p.page + 1 }} · {{ p.items.length }} shown</span>
+        @if (p.hasNext && p.page < 10000) {
+          <a routerLink="/incidents" [queryParams]="{ page: p.page + 1 }">Next →</a>
+        }
+      </nav>
+    }
+    @case ('detail') {
+      @let w = s.data; @let r = w.incident; @let d = w.discrepancy; @let i = w.impact;
+      <a routerLink="/incidents" [queryParams]="{ page: s.page }">← All incidents</a>
+      <h1>
+        Incident #{{ r.incidentId }}
+        @if (r.simulated) {
+          <b>Simulated</b>
+        }
+      </h1>
+      <p>{{ r.type }} · {{ r.status }} · {{ r.priority }} · Detected {{ r.detectedAt }}</p>
+      <p>
+        Case {{ r.caseId }} / PO {{ r.orderId }} / Line {{ r.lineId }} / Product
+        {{ w.context.productId }}
+      </p>
+      <small>Each panel is evaluated independently. Refresh to check for changes.</small>
+      <section>
+        <h2>Current delivery position · {{ w.context.unit }}</h2>
+        <small>{{ d.context.evaluatedAt }}</small>
+        <div class="metrics">
+          @for (
+            pair of [
+              ['Ordered', d.ordered],
+              ['Supplier claim', d.claimed],
+              ['Eligible receipts', d.received],
+              ['Outstanding', d.outstanding],
+              ['Excess', d.excess],
+              ['Claim − receipts', d.claimMinusReceived],
+            ];
+            track pair[0]
+          ) {
+            <div>
+              {{ pair[0] }}<strong>{{ pair[1] ?? 'Unknown' }}</strong>
+            </div>
+          }
+        </div>
+        <p>
+          {{ d.position }} · Comparison {{ d.comparison ?? 'unknown' }} · Commitment
+          {{ d.commitmentTiming ?? 'unknown' }}
+        </p>
+        @for (code of d.findings.concat(d.receiptReasons, d.claimIssues); track $index) {
+          <b>{{ code }}</b>
+        }
+      </section>
+      <div class="grid">
+        <section>
+          <h2>Operational impact</h2>
+          <small>{{ i.context.evaluatedAt }}</small>
+          <b>{{ i.operationalStatus.replaceAll('_', ' ') }}</b>
+          <p>{{ i.reasons.join(' · ') }}</p>
+          <p>Invoice quantity · {{ i.invoiceQuantity ?? 'Unknown' }} {{ w.context.unit }}</p>
+          @for (x of i.balances; track $index) {
+            <p>Inventory · {{ x.value }} {{ x.unit }} at {{ x.effectiveAt }}</p>
+          } @empty {
+            <p>No inventory observation</p>
+          }
+          @for (x of i.requirements; track $index) {
+            <p>Demand · {{ x.value }} {{ x.unit }} due {{ x.dueAt }}</p>
+          } @empty {
+            <p>No production requirement</p>
+          }
+          @if (i.simulation; as sim) {
+            <aside>
+              <h3>Conditional simulation only</h3>
+              <p>Potential shortage · {{ sim.potentialShortage }} {{ w.context.unit }}</p>
+              <p>Available · {{ sim.available }} {{ w.context.unit }} · {{ sim.status }}</p>
+              <small>Assumptions · {{ sim.assumptions.join(' · ') }}</small>
+            </aside>
+          }
+        </section>
+        <section>
+          <h2>Investigation findings</h2>
+          <small>{{ w.investigation.evaluatedAt }} · {{ w.investigation.operationalStatus }}</small>
+          @for (f of w.investigation.findings; track $index) {
+            <article>
+              <b>{{ f.kind }}</b> {{ f.code }}
+              <p>{{ f.explanation }}</p>
+              @if (f.value !== null) {
+                <strong>{{ f.value }} {{ f.unit }}</strong>
+              }
+              <small>{{ f.reasons.join(' · ') }}</small>
+              @for (ref of f.references; track $index) {
+                <small>{{ ref.type }} #{{ ref.id }}</small>
+              }
+            </article>
+          } @empty {
+            <p>No findings returned</p>
+          }
+        </section>
+        <section>
+          <h2>Evidence references</h2>
+          @for (e of w.evidence.items; track e.evidenceId) {
+            <article>
+              <strong>{{ e.sourceType }} #{{ e.sourceId }}</strong>
+              <p>{{ e.role }} · {{ e.validity }} {{ e.simulated ? '· Simulated' : '' }}</p>
+              <small>Ref {{ e.evidenceId }} · {{ e.observedAt }}</small>
+            </article>
+          } @empty {
+            <p>No evidence returned</p>
+          }
+        </section>
+        <section>
+          <h2>Audit timeline</h2>
+          @for (a of w.audit.items; track a.eventId) {
+            <article class="event">
+              <strong>{{ a.action }}</strong>
+              <p>{{ a.outcome }}</p>
+              <small>#{{ a.eventId }} · {{ a.occurredAt }}</small>
+            </article>
+          } @empty {
+            <p>No events returned</p>
+          }
+        </section>
+      </div>
+    }
+  }
+}

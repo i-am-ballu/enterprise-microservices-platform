@@ -23,6 +23,15 @@
         >
           <app-icon name="home" />Dashboard
         </a>
+        @if (user.roles.includes('PROCUREMENT_EXECUTIVE')) {
+          <a
+            routerLink="/incidents"
+            routerLinkActive="selected"
+            ariaCurrentWhenActive="page"
+            (click)="open.set(false)"
+            ><app-icon name="box" />Incidents</a
+          >
+        }
         @if (areas().length) {
           <p class="eyebrow">Role guides</p>
         }
