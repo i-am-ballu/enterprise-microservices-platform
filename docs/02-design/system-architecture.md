@@ -436,3 +436,7 @@ audit data. It preserves the internal calculation and investigation services.
 The HTTP layer uses explicit GET permissions, current-role checks, query-level
 creator filtering and minimized DTOs. A future Angular dashboard can consume
 these contracts. No general case access, write API or AI provider is introduced.
+
+## Human approval and invoice review
+
+See the [Phase 7.20 workflow and REST contract](invoice-review.md) for the scoped Finance assignment, Procurement reconciliation, decision ledger and V15 migration gate. The [acceptance record](phase-7-20-acceptance.md) covers isolated verification and development deployment.

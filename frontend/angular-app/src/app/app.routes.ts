@@ -21,6 +21,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/incidents/incidents').then((m) => m.Incidents),
         title: 'Incidents · ResolveAI',
       })),
+      {
+        path: 'invoice-reviews',
+        canActivate: [roleGuard('AUTHORIZED_FINANCE_USER')],
+        loadComponent: () => import('./features/reviews/reviews').then((m) => m.Reviews),
+        title: 'Invoice reviews · ResolveAI',
+      },
       ...areas.map((area) => ({
         path: area.path,
         loadComponent: dashboard,

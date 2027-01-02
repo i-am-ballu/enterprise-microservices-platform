@@ -1,0 +1,131 @@
+<div class="bar">
+  <div>
+    <small>FINANCE / ASSIGNED WORK</small>
+    <h1>Invoice reviews</h1>
+  </div>
+  <button (click)="load()" [disabled]="busy()">Refresh</button>
+</div>
+<p>Reviewing an invoice does not issue payment or close a delivery incident.</p>
+@if (error()) {
+  <p role="alert">{{ error() }}</p>
+}
+@if (busy()) {
+  <p role="status">Loading review information…</p>
+}
+@if (message()) {
+  <p role="status">{{ message() }}</p>
+}
+<div class="panels">
+  <section>
+    <h2>Assigned to me</h2>
+    @for (row of rows(); track row.reviewId) {
+      <button
+        class="row"
+        [disabled]="busy()"
+        [attr.aria-pressed]="detail()?.review?.reviewId === row.reviewId"
+        (click)="open(row.reviewId)"
+      >
+        Invoice #{{ row.invoiceId }} · Review #{{ row.reviewId }}
+        <small>{{ row.status.replaceAll('_', ' ') }}</small>
+      </button>
+    } @empty {
+      @if (!busy() && !error()) {
+        <p>No assigned reviews.</p>
+      }
+    }
+    @if (more()) {
+      <button (click)="load(true)" [disabled]="busy()">Load more</button>
+    }
+  </section>
+  @if (detail(); as d) {
+    @let b = d.evidence;
+    <section>
+      <small
+        >{{ d.review.status }}
+        @if (b.simulated) {
+          · SIMULATED
+        }
+      </small>
+      <h2>Invoice #{{ b.invoiceId }} · Line {{ b.invoiceLineId }}</h2>
+      <p>PO #{{ b.orderId }} · Line {{ b.lineId }} · Product {{ b.productId }}</p>
+      <h3>Current evidence · {{ b.match }}</h3>
+      <dl>
+        <div>
+          <dt>Ordered</dt>
+          <dd>{{ b.ordered }} {{ b.unit }}</dd>
+        </div>
+        <div>
+          <dt>Eligible receipts</dt>
+          <dd>{{ b.received ?? 'Unknown' }} {{ b.received === null ? '' : b.unit }}</dd>
+        </div>
+        <div>
+          <dt>Invoiced</dt>
+          <dd>{{ b.invoiced }} {{ b.unit }}</dd>
+        </div>
+      </dl>
+      <p>Receipt lines: {{ b.receiptLines.join(', ') || 'None verified' }}</p>
+      <p>Warehouse reviews: {{ b.reviews.join(', ') || 'None linked' }}</p>
+      @if (b.reasons.length) {
+        <p>{{ b.reasons.join(' · ') }}</p>
+      }
+      <h3>Invoice evidence</h3>
+      <p>
+        Supplier #{{ b.financial.supplierId }} · {{ b.financial.number }} · {{ b.financial.date }}
+      </p>
+      <p>Source · {{ b.financial.reference }}</p>
+      <p>
+        Unit price {{ b.financial.price ?? 'Unknown' }} · Line
+        {{ b.financial.amount ?? 'Unknown' }} · Total {{ b.financial.total ?? 'Unknown' }}
+        {{ b.financial.currency ?? 'Currency unknown' }}
+      </p>
+      @if (d.financialChecksPassed !== true) {
+        <p role="alert">Approval blocked. Check invoice identity, currency and amounts.</p>
+      }
+      <p>Verify pricing against the agreed terms independently before approving.</p>
+      <h3>Decision history</h3>
+      @for (event of d.history; track event.eventId) {
+        <p>{{ event.fromStatus }} → {{ event.toStatus }} · {{ event.at }}</p>
+        <p>
+          At decision · {{ event.evidence.match }} · Ordered {{ event.evidence.ordered }} · Received
+          {{ event.evidence.received ?? 'Unknown' }} · Invoiced {{ event.evidence.invoiced }}
+          {{ event.evidence.unit }}
+        </p>
+        <p>Audit #{{ event.eventId }} · {{ event.reason }}</p>
+      } @empty {
+        <p>No recorded decisions.</p>
+      }
+      @if (d.review.status === 'PENDING_REVIEW' || d.review.status === 'UNDER_REVIEW') {
+        <h3>Record a decision</h3>
+        <label for="reason">Reason (required)</label>
+        <textarea
+          #note
+          id="reason"
+          maxlength="500"
+          [disabled]="busy()"
+          [value]="reason()"
+          (input)="reason.set(note.value); choice.set(null)"
+        ></textarea>
+        @if (choice(); as action) {
+          <p>Confirm {{ action }} for invoice #{{ b.invoiceId }}?</p>
+          <button [disabled]="busy() || !reason().trim()" (click)="submit()">
+            Confirm {{ action }}
+          </button>
+          <button [disabled]="busy()" (click)="choice.set(null)">Cancel</button>
+        } @else if (d.review.status === 'PENDING_REVIEW') {
+          <button (click)="choice.set('START')">Start review</button>
+        } @else {
+          <button
+            [disabled]="b.match !== 'MATCHED' || d.financialChecksPassed !== true"
+            (click)="choice.set('APPROVE')"
+          >
+            Approve invoice
+          </button>
+          <button class="reject" (click)="choice.set('REJECT')">Reject invoice</button>
+          @if (b.match !== 'MATCHED') {
+            <p>Approval requires matching, verified quantities.</p>
+          }
+        }
+      }
+    </section>
+  }
+</div>

@@ -50,7 +50,15 @@ final class SimulatedDelivery {
         return user.getUserId();
     }
 
+    long finance(String label, String secret) {
+        return Objects.requireNonNull(tx.execute(status -> account(label, secret, AUTHORIZED_FINANCE_USER)));
+    }
+
     Scope seed(String label, String secret) {
+        return seed(label,secret,BigDecimal.valueOf(1000));
+    }
+
+    Scope seed(String label, String secret, BigDecimal statedAmount) {
         return Objects.requireNonNull(tx.execute(status -> {
             long owner = account("sim." + label, secret, PROCUREMENT_EXECUTIVE);
             long recorder = account("stock." + label, UUID.randomUUID().toString().substring(0, 20), WAREHOUSE_MANAGER);
@@ -62,7 +70,7 @@ final class SimulatedDelivery {
             var line = insert(new PurchaseOrderLine(order, 1, product, thousand));
             insert(new SupplierConfirmation(line, "CLAIM-" + label, 1, SupplierConfirmationType.DELIVERY_CLAIM,
                     thousand, null, true, "Simulation claim", null));
-            var invoice = insert(new ProcurementInvoice(order, "INV-" + label, today, thousand, "USD",
+            var invoice = insert(new ProcurementInvoice(order, "INV-" + label, today, statedAmount, "USD",
                     "Simulation invoice", true));
             insert(new ProcurementInvoiceLine(invoice, line, thousand, BigDecimal.ONE, thousand));
             insert(new ProductionRequirement(line, BigDecimal.valueOf(900),

@@ -124,12 +124,15 @@
         <section>
           <h2>Resolution plan</h2>
           <small>Advisory only · {{ w.investigation.evaluatedAt }}</small>
-          <p>No requests sent, approvals granted or incident changes made.</p>
+          <p>Recommendations do not grant approval or trigger actions automatically.</p>
           @for (step of w.investigation.recommendations ?? []; track step.action) {
             <article class="event">
               <h3>{{ $index + 1 }}. {{ step.title }}</h3>
               <p>{{ step.rationale }}</p>
               <small>Based on {{ step.basis.join(' · ') }}</small>
+              @if (step.action === 'REQUEST_FINANCE_REVIEW') {
+                <app-review-request [incidentId]="r.incidentId" />
+              }
             </article>
           } @empty {
             <p>No recommendations available for this investigation.</p>

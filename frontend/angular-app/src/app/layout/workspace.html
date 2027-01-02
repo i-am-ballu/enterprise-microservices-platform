@@ -32,6 +32,11 @@
             ><app-icon name="box" />Incidents</a
           >
         }
+        @if (user.roles.includes('AUTHORIZED_FINANCE_USER')) {
+          <a routerLink="/invoice-reviews" routerLinkActive="selected" ariaCurrentWhenActive="page" (click)="open.set(false)">
+            <app-icon name="invoice" />Invoice reviews
+          </a>
+        }
         @if (areas().length) {
           <p class="eyebrow">Role guides</p>
         }

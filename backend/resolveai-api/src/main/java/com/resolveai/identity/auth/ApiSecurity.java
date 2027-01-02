@@ -55,6 +55,7 @@ class ApiSecurity {
         cors.setAllowCredentials(false);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/auth/**", cors);
+        source.registerCorsConfiguration("/api/invoice-reviews/**", cors);
         var reads = new CorsConfiguration(cors);
         reads.setAllowedMethods(List.of("GET"));
         source.registerCorsConfiguration("/api/incidents", reads);
@@ -98,6 +99,11 @@ class ApiSecurity {
                                 "/api/incidents/{id}/evidence", "/api/incidents/{id}/discrepancy",
                                 "/api/incidents/{id}/impact", "/api/incidents/{id}/investigation",
                                 "/api/incidents/{id}/audit").hasRole("PROCUREMENT_EXECUTIVE")
+                        .requestMatchers(HttpMethod.GET, "/api/invoice-reviews", "/api/invoice-reviews/{id}")
+                                .hasRole("AUTHORIZED_FINANCE_USER")
+                        // The command boundary verifies the current role and records authenticated denials.
+                        .requestMatchers(HttpMethod.POST, "/api/invoice-reviews/requests/{incident}",
+                                "/api/invoice-reviews/{id}/decisions").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
                 .oauth2ResourceServer(resource -> resource.authenticationEntryPoint(unauthorized)

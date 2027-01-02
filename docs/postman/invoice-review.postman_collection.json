@@ -1,0 +1,336 @@
+{
+  "info": {
+    "name": "ResolveAI \u00b7 Invoice review (isolated only)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "incidentId",
+      "value": ""
+    },
+    {
+      "key": "reviewId",
+      "value": ""
+    },
+    {
+      "key": "evidenceVersion",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Request review",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/invoice-reviews/requests/{{incidentId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{vault:resolveai-procurement-token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\": \"REQUEST_FINANCE_REVIEW\"}"
+        }
+      },
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.unset('evidenceVersion');",
+              "if (pm.variables.get('baseUrl') !== 'http://127.0.0.1:8080') pm.execution.skipRequest();",
+              "if (!/^[1-9][0-9]{0,18}$/.test(pm.variables.get('incidentId'))) pm.execution.skipRequest();",
+              "if (pm.environment.get('confirmAction') !== 'REQUEST_FINANCE_REVIEW') pm.execution.skipRequest();",
+              "pm.environment.unset('confirmAction');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected success', () => pm.response.to.have.status(200));",
+              "if(pm.response.code===200) pm.environment.set('reviewId',pm.response.json().reviewId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Assigned queue",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/invoice-reviews",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{vault:resolveai-finance-token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('baseUrl') !== 'http://127.0.0.1:8080') pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected success', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read evidence",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/invoice-reviews/{{reviewId}}",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{vault:resolveai-finance-token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('baseUrl') !== 'http://127.0.0.1:8080') pm.execution.skipRequest();",
+              "if (!/^[1-9][0-9]{0,18}$/.test(pm.variables.get('reviewId'))) pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected success', () => pm.response.to.have.status(200));",
+              "if(pm.response.code===200) pm.environment.set('evidenceVersion',pm.response.json().evidenceVersion);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Start review",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/invoice-reviews/{{reviewId}}/decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{vault:resolveai-finance-token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\": \"START\", \"reason\": {{encodedReason}}, \"evidenceVersion\": \"{{evidenceVersion}}\"}"
+        }
+      },
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[a-f0-9]{64}$/.test(pm.environment.get('evidenceVersion'))) pm.execution.skipRequest();",
+              "if (pm.variables.get('baseUrl') !== 'http://127.0.0.1:8080') pm.execution.skipRequest();",
+              "if (!/^[1-9][0-9]{0,18}$/.test(pm.variables.get('reviewId'))) pm.execution.skipRequest();",
+              "if (pm.environment.get('confirmAction') !== 'START') pm.execution.skipRequest();",
+              "pm.environment.unset('confirmAction');",
+              "const reason = pm.environment.get('decisionReason');",
+              "if (!reason || !reason.trim() || /[{}]/.test(reason)) pm.execution.skipRequest();",
+              "pm.variables.set('encodedReason', JSON.stringify(reason));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected success', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Approve matched invoice",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/invoice-reviews/{{reviewId}}/decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{vault:resolveai-finance-token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\": \"APPROVE\", \"reason\": {{encodedReason}}, \"evidenceVersion\": \"{{evidenceVersion}}\"}"
+        }
+      },
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[a-f0-9]{64}$/.test(pm.environment.get('evidenceVersion'))) pm.execution.skipRequest();",
+              "if (pm.variables.get('baseUrl') !== 'http://127.0.0.1:8080') pm.execution.skipRequest();",
+              "if (!/^[1-9][0-9]{0,18}$/.test(pm.variables.get('reviewId'))) pm.execution.skipRequest();",
+              "if (pm.environment.get('confirmAction') !== 'APPROVE') pm.execution.skipRequest();",
+              "pm.environment.unset('confirmAction');",
+              "const reason = pm.environment.get('decisionReason');",
+              "if (!reason || !reason.trim() || /[{}]/.test(reason)) pm.execution.skipRequest();",
+              "pm.variables.set('encodedReason', JSON.stringify(reason));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected success', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject invoice",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/invoice-reviews/{{reviewId}}/decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{vault:resolveai-finance-token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\": \"REJECT\", \"reason\": {{encodedReason}}, \"evidenceVersion\": \"{{evidenceVersion}}\"}"
+        }
+      },
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[a-f0-9]{64}$/.test(pm.environment.get('evidenceVersion'))) pm.execution.skipRequest();",
+              "if (pm.variables.get('baseUrl') !== 'http://127.0.0.1:8080') pm.execution.skipRequest();",
+              "if (!/^[1-9][0-9]{0,18}$/.test(pm.variables.get('reviewId'))) pm.execution.skipRequest();",
+              "if (pm.environment.get('confirmAction') !== 'REJECT') pm.execution.skipRequest();",
+              "pm.environment.unset('confirmAction');",
+              "const reason = pm.environment.get('decisionReason');",
+              "if (!reason || !reason.trim() || /[{}]/.test(reason)) pm.execution.skipRequest();",
+              "pm.variables.set('encodedReason', JSON.stringify(reason));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected success', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

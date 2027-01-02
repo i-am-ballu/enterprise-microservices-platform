@@ -94,7 +94,10 @@ public class AuditEvent {
         if (businessCaseId != null && entityType == AuditEntityType.BUSINESS_CASE && !entityId.equals(businessCaseId)) {
             throw new IllegalArgumentException("Case event must identify its case");
         }
-        outcome = AuditOutcome.SUCCESS;
+        outcome = switch (action) {
+            case INVOICE_REQUEST_DENIED, INVOICE_REVIEW_DENIED -> AuditOutcome.DENIED;
+            default -> AuditOutcome.SUCCESS;
+        };
         correlationId = command.correlationId().toString();
         if (command.source() != null) {
             var source = command.source();

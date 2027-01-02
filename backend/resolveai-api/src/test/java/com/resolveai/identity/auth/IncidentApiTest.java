@@ -1,6 +1,11 @@
 package com.resolveai.identity.auth;
 
 import com.resolveai.TestJwtKey;
+import com.resolveai.approval.InvoiceReviews;
+import com.resolveai.approval.ReviewController;
+import com.resolveai.approval.ReviewPolicy;
+import com.resolveai.incident.detection.InvoiceReferral;
+import org.springframework.test.context.TestPropertySource;
 import com.resolveai.identity.entity.RoleCode;
 import com.resolveai.identity.service.IdentityService;
 import com.resolveai.identity.service.UserInfo;
@@ -39,19 +44,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringJUnitWebConfig
+@TestPropertySource(properties = "resolveai.approval.enabled=true")
 @ContextConfiguration(classes = IncidentApiTest.Web.class, initializers = TestJwtKey.class)
 class IncidentApiTest {
     @TestConfiguration
     @EnableWebMvc
     @EnableWebSecurity
     @PropertySource("classpath:application.properties")
-    @Import({ApiSecurity.class, JwtConfiguration.class, IncidentController.class, IncidentErrors.class})
+    @Import({ApiSecurity.class, JwtConfiguration.class, IncidentController.class, IncidentErrors.class, ReviewController.class})
     static class Web {
         @Bean static ConversionService conversionService() { return new ApplicationConversionService(); }
     }
 
     @MockitoBean IdentityService identity;
     @MockitoBean IncidentQueries queries;
+    @MockitoBean InvoiceReviews reviews;
+    @MockitoBean InvoiceReferral.Requests requests;
     @Autowired AccessTokens tokens;
     private MockMvc mvc;
     private String bearer;
@@ -167,5 +175,33 @@ class IncidentApiTest {
                 .andExpect(status().isForbidden());
         mvc.perform(options(ROOT).header("Origin","https://untrusted.example").header("Access-Control-Request-Method","GET"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test void financeQueueRestrictsRolesAndHidesForeignAssignments() throws Exception {
+        String path = "/api/invoice-reviews";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization",bearer)).andExpect(status().isForbidden());
+        account(WAREHOUSE_MANAGER);
+        mvc.perform(get(path).header("Authorization",bearer)).andExpect(status().isForbidden());
+        verifyNoInteractions(reviews);
+        account(AUTHORIZED_FINANCE_USER);
+        when(reviews.list(0)).thenReturn(new InvoiceReviews.Page(List.of(),false));
+        mvc.perform(get(path).header("Authorization",bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+        when(reviews.detail(8)).thenThrow(new ReviewPolicy.Hidden());
+        mvc.perform(get(path+"/8").header("Authorization",bearer)).andExpect(status().isNotFound());
+    }
+
+    @Test void cannotSupplyReviewerOrActor() throws Exception {
+        mvc.perform(post("/api/invoice-reviews/requests/8").header("Authorization",bearer)
+                .contentType("application/json").content("""
+                {"action":"REQUEST_FINANCE_REVIEW","reviewerId":"8"}
+                """)).andExpect(status().isBadRequest());
+        account(AUTHORIZED_FINANCE_USER);
+        mvc.perform(post("/api/invoice-reviews/8/decisions").header("Authorization",bearer)
+                .contentType("application/json").content("""
+                {"actorId":"1","decision":"APPROVE","reason":"ok","evidenceVersion":"x"}
+                """)).andExpect(status().isBadRequest());
+        verifyNoInteractions(reviews,requests);
     }
 }

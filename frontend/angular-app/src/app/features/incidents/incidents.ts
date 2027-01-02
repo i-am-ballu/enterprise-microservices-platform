@@ -1,3 +1,4 @@
+import { ReviewRequest } from '../reviews/reviews';
 import { Component, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -21,7 +22,7 @@ export function failure(error: unknown) {
   }
 }
 
-@Component({ imports: [RouterLink], templateUrl: './incidents.html', styleUrl: './incidents.scss' })
+@Component({ imports: [RouterLink, ReviewRequest], templateUrl: './incidents.html', styleUrl: './incidents.scss' })
 export class Incidents {
   private route = inject(ActivatedRoute);
   private api = inject(IncidentApi);
