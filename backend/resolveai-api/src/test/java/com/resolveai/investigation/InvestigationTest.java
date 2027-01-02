@@ -15,6 +15,8 @@ import java.util.*;
 import static com.resolveai.investigation.Investigation.*;
 import static com.resolveai.investigation.Investigation.Kind.*;
 import static com.resolveai.investigation.Investigation.Source.*;
+import static com.resolveai.investigation.ResolutionPlanner.*;
+import static com.resolveai.investigation.ResolutionPlanner.Action.*;
 import static org.assertj.core.api.Assertions.*;
 
 class InvestigationTest {
@@ -182,5 +184,59 @@ class InvestigationTest {
         issues = List.of(ImpactSources.Issue.FUTURE_RECEIPT);
         assertThat(demo().findings()).extracting(Finding::code)
                 .contains("SOURCE_CONFLICT","RECEIPT_UNKNOWN").doesNotContain("PARTIAL_DELIVERY","ELIGIBLE_RECEIVED");
+    }
+
+    @Test
+    void recommendationsUseSameSnapshotWithoutPromotingSimulatedShortage() {
+        var view = demo();
+        var plan = recommend(view);
+        assertThat(plan).extracting(Step::action).containsExactly(PREPARE_CLARIFICATION, VERIFY_COVERAGE, REQUEST_FINANCE_REVIEW);
+        assertThat(plan.getFirst().basis()).containsExactly("PARTIAL_DELIVERY", "RECORDED_CLAIM", "ELIGIBLE_RECEIVED");
+        assertThat(plan.get(1).basis()).contains("SIMULATED_SHORTAGE_IDENTIFIED", "ALLOCATION_UNVERIFIED");
+        var codes = view.findings().stream().map(Finding::code).toList();
+        for (var step : plan) {
+            assertThat(step.rationale()).isNotBlank();
+            assertThat(codes).containsAll(step.basis());
+        }
+        assertThatThrownBy(plan::clear).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(plan.getFirst().basis()::clear).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void receiptCompletionRetiresClarificationButRetainsIndependentReviews() {
+        latest = now;
+        assertThat(recommend(investigate("1000", "0", false))).extracting(Step::action)
+                .containsExactly(VERIFY_DELIVERY, REFRESH_STOCK, VERIFY_COVERAGE, REQUEST_FINANCE_REVIEW);
+    }
+
+    @Test
+    void unreliableReceiptsSuppressSupplierContactAndVerification() {
+        reliability = Reliability.REVIEW_REQUIRED;
+        assertThat(recommend(demo())).extracting(Step::action)
+                .contains(REVIEW_RECEIPTS).doesNotContain(PREPARE_CLARIFICATION, VERIFY_DELIVERY);
+        assertThat(recommend(investigate(null, null, false))).extracting(Step::action)
+                .contains(REVIEW_RECEIPTS).doesNotContain(CHECK_OPEN_BALANCE);
+    }
+
+    @Test
+    void sourceConflictBlocksDownstreamAdvice() {
+        issues = List.of(ImpactSources.Issue.FUTURE_RECEIPT);
+        assertThat(recommend(demo())).extracting(Step::action).containsExactly(RECONCILE_SOURCES);
+    }
+
+    @Test
+    void noClaimOrInvoiceDoesNotImplyFailureOrFinanceDecision() {
+        claims = none;
+        invoices = List.of();
+        assertThat(recommend(investigate("700", "300", false))).extracting(Step::action)
+                .containsExactly(CHECK_SUPPLIER_HISTORY, CHECK_OPEN_BALANCE, VERIFY_COVERAGE, LOCATE_INVOICE);
+    }
+
+    @Test
+    void missingStockAndDemandRequireSeparateEvidence() {
+        balances = List.of();
+        demands = List.of();
+        assertThat(recommend(demo())).extracting(Step::action)
+                .containsSubsequence(REFRESH_STOCK, CHECK_DEMAND, VERIFY_COVERAGE);
     }
 }

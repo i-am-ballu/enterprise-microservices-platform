@@ -36,7 +36,7 @@ integer through 9223372036854775807. Query parameters are allowed only on the li
 | `/{id}/evidence` | `{context,items:[{evidenceId,sourceType,sourceId,role,observedAt,validity,simulated}]}` |
 | `/{id}/discrepancy` | `{context,ordered,claimed,received,outstanding,excess,position,comparison,claimMinusReceived,commitmentTiming,findings,partialDelivery,receiptReasons,claimIssues}` |
 | `/{id}/impact` | `{context,operationalStatus,reasons,invoiceQuantity,balances,requirements,simulation}` |
-| `/{id}/investigation` | `{incidentId,simulated,evaluatedAt,operationalStatus,findings}` |
+| `/{id}/investigation` | `{incidentId,simulated,evaluatedAt,operationalStatus,findings,recommendations}` |
 | `/{id}/audit` | `{context,items:[{eventId,occurredAt,action,outcome}]}` |
 
 Summary includes incidentId, caseId, orderId, lineId, type, status, priority,
@@ -88,3 +88,11 @@ and a different authenticated role through the named Vault entries. Use only
 approved fixture IDs for owned and foreign examples. No fixtures are created
 by the collection. An empty development list is valid. Defer positive detail
 checks until authorized data exists. Never export responses containing private data.
+
+### Phase 7.19 advisory resolution plan
+
+The existing creator-only investigation GET returns an ordered array of
+`recommendations`. Each item has a stable `action` code, plain-text `title`
+and `rationale`, and a nonempty `basis` array of finding codes from this
+response. A code may identify multiple observations. Recommendations include
+no additional source identifiers. See [planning rules](resolution-planning.md).

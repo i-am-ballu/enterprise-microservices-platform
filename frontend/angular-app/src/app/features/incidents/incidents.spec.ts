@@ -97,7 +97,7 @@ describe('Incident workspace', () => {
     h.detectChanges();
     expect(h.routeNativeElement?.textContent).toContain('Unable to load');
   });
-  it('reads all detail resources, preserving null, exact decimals and conditional impact', async () => {
+  async function loadDetail(basis?: string[]) {
     const h = await RouterTestingHarness.create('/incidents/' + id);
     const get = (suffix: string, body: object) =>
       http.expectOne({ method: 'GET', url: base + '/' + id + suffix }).flush(body);
@@ -145,6 +145,9 @@ describe('Incident workspace', () => {
       ...scope,
       operationalStatus: 'UNKNOWN',
       evaluatedAt: incident.detectedAt,
+      recommendations: basis
+        ? [{ action: 'CHECK_DEMAND', title: 'Check demand', rationale: '<em>Review demand</em>', basis }]
+        : undefined,
       findings: [
         {
           kind: 'FACT',
@@ -170,7 +173,28 @@ describe('Incident workspace', () => {
       position: 'UNDETERMINED',
     });
     h.detectChanges();
+    return h.routeNativeElement!;
+  }
+
+  it('renders explained advisory steps as text without issuing action requests', async () => {
+    const page = await loadDetail(['TEST']);
+    expect(page.textContent).toContain('Advisory only');
+    expect(page.textContent).toContain('1. Check demand');
+    expect(page.textContent).toContain('<em>Review demand</em>');
+    expect(page.textContent).toContain('Based on TEST');
+    expect(page.querySelector('em')).toBeNull();
+  });
+
+  it('rejects a plan citing an absent finding', async () => {
+    const page = await loadDetail(['UNRELATED']);
+    expect(page.textContent).toContain('Unable to load');
+    expect(page.textContent).not.toContain('Check demand');
+  });
+
+  it('reads all detail resources, preserving null, exact decimals and conditional impact', async () => {
+    const page = await loadDetail();
     for (const value of [
+      'No recommendations available',
       'GRN',
       'DELIVERY_INCIDENT_CREATED',
       'UNKNOWN',
@@ -180,6 +204,6 @@ describe('Incident workspace', () => {
       '9007199254740993.0100',
       '<em>Literal</em>',
     ])
-      expect(h.routeNativeElement?.textContent).toContain(value);
+      expect(page.textContent).toContain(value);
   });
 });

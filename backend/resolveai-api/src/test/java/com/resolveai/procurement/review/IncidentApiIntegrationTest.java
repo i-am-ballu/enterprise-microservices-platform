@@ -116,4 +116,17 @@ class IncidentApiIntegrationTest extends AuditedIncidentFixture {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_event WHERE business_case_id=?", Integer.class, parent))
                 .isEqualTo(3);
     }
+
+    @Test
+    void planTracksCurrentReceiptsWithoutChangingHistory() throws Exception {
+        own("/investigation")
+                .andExpect(jsonPath("$.recommendations[?(@.action == 'PREPARE_CLARIFICATION')]").isNotEmpty());
+        f.receipt(f.line, 300);
+        own("/investigation")
+                .andExpect(jsonPath("$.recommendations[?(@.action == 'PREPARE_CLARIFICATION')]").isEmpty())
+                .andExpect(jsonPath("$.recommendations[?(@.action == 'VERIFY_DELIVERY')]").isNotEmpty());
+        own("").andExpect(jsonPath("$.incident.status").value("OPEN"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_event WHERE business_case_id=?", Integer.class, parent))
+                .isEqualTo(3);
+    }
 }

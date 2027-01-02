@@ -122,6 +122,20 @@
           }
         </section>
         <section>
+          <h2>Resolution plan</h2>
+          <small>Advisory only · {{ w.investigation.evaluatedAt }}</small>
+          <p>No requests sent, approvals granted or incident changes made.</p>
+          @for (step of w.investigation.recommendations ?? []; track step.action) {
+            <article class="event">
+              <h3>{{ $index + 1 }}. {{ step.title }}</h3>
+              <p>{{ step.rationale }}</p>
+              <small>Based on {{ step.basis.join(' · ') }}</small>
+            </article>
+          } @empty {
+            <p>No recommendations available for this investigation.</p>
+          }
+        </section>
+        <section>
           <h2>Investigation findings</h2>
           <small>{{ w.investigation.evaluatedAt }} · {{ w.investigation.operationalStatus }}</small>
           @for (f of w.investigation.findings; track $index) {

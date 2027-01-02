@@ -4,6 +4,7 @@ import com.resolveai.audit.IncidentTimeline;
 import com.resolveai.evidence.IncidentReferences;
 import com.resolveai.impact.ImpactAssessment;
 import com.resolveai.investigation.Investigation;
+import com.resolveai.investigation.ResolutionPlanner;
 import com.resolveai.procurement.assessment.ImpactSources.Issue;
 
 import java.math.BigDecimal;
@@ -40,7 +41,7 @@ public final class IncidentViews {
     public record Finding(String kind, String code, String explanation, String value, String unit,
                           List<Reference> references, List<String> reasons) {}
     public record Findings(String incidentId, boolean simulated, Instant evaluatedAt, String operationalStatus,
-                           List<Finding> findings) {}
+                           List<Finding> findings, List<ResolutionPlanner.Step> recommendations) {}
 
     static Context context(ImpactAssessment a) {
         var s = a.sources();
@@ -92,6 +93,7 @@ public final class IncidentViews {
                     // Order-wide review context and competing production demand may include other lines.
                     case INCIDENT, BUSINESS_CASE, EVIDENCE_REFERENCE, PO_LINE, PRODUCT -> true;
                     default -> false;
-                }).map(r -> new Reference(r.type().name(), Long.toString(r.id()))).toList(), f.reasons())).toList());
+                }).map(r -> new Reference(r.type().name(), Long.toString(r.id()))).toList(), f.reasons())).toList(),
+                ResolutionPlanner.recommend(result));
     }
 }

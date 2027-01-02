@@ -67,6 +67,12 @@ interface Investigation {
   simulated: boolean;
   evaluatedAt: string;
   operationalStatus: string;
+  recommendations?: {
+    action: string;
+    title: string;
+    rationale: string;
+    basis: string[];
+  }[];
   findings: {
     kind: string;
     code: string;
@@ -181,6 +187,24 @@ export class IncidentApi {
                 audit.items.every((e) => validId(e.eventId)) &&
                 f.findings.every((x) => x.references.every((r) => typeof r.id === 'string')),
             );
+            // A pre-7.19 backend can still serve the original investigation.
+            const steps = f.recommendations;
+            if (steps !== undefined) {
+              const codes = new Set(f.findings.map((finding) => finding.code));
+              check(
+                Array.isArray(steps) &&
+                  new Set(steps.map((step) => step.action)).size === steps.length &&
+                  steps.every(
+                    (step) =>
+                      [step.action, step.title, step.rationale].every(
+                        (text) => typeof text === 'string' && text.trim().length > 0,
+                      ) &&
+                      Array.isArray(step.basis) &&
+                      step.basis.length > 0 &&
+                      step.basis.every((code) => codes.has(code)),
+                  ),
+              );
+            }
             return { incident, context, ...parts };
           }),
         );
