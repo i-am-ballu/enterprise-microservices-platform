@@ -1,0 +1,9 @@
+[mysqld]
+bind-address=127.0.0.1
+mysqlx=OFF
+require_secure_transport=ON
+default-time-zone=+00:00
+transaction-isolation=REPEATABLE-READ
+innodb_buffer_pool_size=512M
+max_connections=25
+performance_schema=ON

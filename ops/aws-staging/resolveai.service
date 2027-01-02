@@ -1,0 +1,29 @@
+[Unit]
+Description=ResolveAI staging API
+Requires=mysql.service
+After=mysql.service network.target
+
+[Service]
+User=resolveai
+Group=resolveai
+WorkingDirectory=/opt/resolveai/current
+EnvironmentFile=/etc/resolveai/staging.env
+LoadCredential=DB_PASSWORD:/etc/resolveai/private/db-password
+LoadCredential=JWT_SECRET_BASE64:/etc/resolveai/private/jwt-base64
+ExecStart=/usr/bin/java -Xms128m -Xmx640m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError -jar api.jar --spring.profiles.active=aws-staging --spring.config.additional-location=file:/etc/resolveai/application-aws-staging.properties --spring.config.import=configtree:%d/
+Restart=no
+TimeoutStopSec=60
+MemoryHigh=1100M
+MemoryMax=1350M
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

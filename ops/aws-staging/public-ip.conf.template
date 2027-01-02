@@ -1,0 +1,9 @@
+server {
+    listen 443 ssl default_server;
+    server_name __PUBLIC_IPV4__;
+    if ($host != "__PUBLIC_IPV4__") { return 403; }
+    ssl_certificate /etc/letsencrypt/live/__PUBLIC_IPV4__/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/__PUBLIC_IPV4__/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    include /etc/nginx/snippets/resolveai-locations.conf;
+}

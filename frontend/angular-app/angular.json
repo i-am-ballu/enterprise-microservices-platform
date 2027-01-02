@@ -58,6 +58,11 @@
               ],
               "outputHashing": "all"
             },
+            "aws-staging": {
+              "browser": "src/main.aws-staging.ts",
+              "outputHashing": "all",
+              "sourceMap": false
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
